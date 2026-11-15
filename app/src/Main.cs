@@ -96,6 +96,7 @@ public partial class Main : Node3D
     readonly List<PieceDef> _listed = new();
 
     bool _started;
+    ModLibrary? _mods;
     string[] _args = System.Array.Empty<string>();
 
     public override void _Ready()
@@ -138,6 +139,12 @@ public partial class Main : Node3D
         _cat = PieceCatalog.Load(System.IO.File.ReadAllText(System.IO.Path.Combine(Setup.DataDir, "pieces.json")));
         MeshLibrary.Load();
         GD.Print($"Loaded {_cat.Pieces.Count} pieces");
+        // Piece mods installed on this computer (none: plain vanilla). Tests only look at mods when given a folder.
+        if (!_testMode || ModLibrary.TestDirs != null)
+        {
+            _mods = new ModLibrary(Setup.DataDir, GameData.GameExtractor.ReadInfo(Setup.DataDir)?.GamePath);
+            _mods.Start(_cat, OnModsChanged);
+        }
         _started = true;
 
         _fallMat = new StandardMaterial3D
@@ -778,6 +785,7 @@ public partial class Main : Node3D
     public override void _Process(double delta)
     {
         if (!_started) return;
+        _mods?.Pump();
         float pulse = 0.25f + 0.35f * (0.5f + 0.5f * Mathf.Sin((float)Time.GetTicksMsec() / 150f));
         if (!_planMode)
             foreach (var p in _placed)
@@ -1349,6 +1357,12 @@ public partial class Main : Node3D
 
     void SelfTest()
     {
+        if (_args.Contains("--modwait") && _mods != null)
+        {
+            var until = System.DateTime.UtcNow.AddSeconds(120);
+            while (_mods.Busy && System.DateTime.UtcNow < until) { System.Threading.Thread.Sleep(50); _mods.Pump(); }
+            GD.Print($"MODS: {_mods.Entries.Count} mods, {_cat.Pieces.Count(p => p.Mod != null)} modded pieces, problems {_mods.Entries.Count(e => e.Problem != null)}");
+        }
         // --modtest=<folder with a mod's pieces.json + meshes.bin>: merging mod data into the catalog.
         if (_args.FirstOrDefault(a => a.StartsWith("--modtest=")) is { } modTest)
         {

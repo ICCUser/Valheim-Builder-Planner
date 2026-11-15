@@ -78,6 +78,7 @@ public static class ModExtractor
             }
 
             Directory.CreateDirectory(outDir);
+            foreach (var stale in new[] { "pieces.json", "meshes.bin" }) File.Delete(Path.Combine(outDir, stale));
             if (pieces.Count > 0)
             {
                 var output = new

@@ -81,8 +81,7 @@ public static class Loc
         TranslationServer.SetLocale(lang.Locale);
         if (save)
         {
-            using var f = FileAccess.Open(SettingsPath, FileAccess.ModeFlags.Write);
-            f?.StoreString(JsonSerializer.Serialize(new { language = lang.Locale }));
+            UserSettings.Set("language", lang.Locale);
         }
         Changed?.Invoke();
     }

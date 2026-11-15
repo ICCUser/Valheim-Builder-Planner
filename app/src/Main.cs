@@ -1349,6 +1349,20 @@ public partial class Main : Node3D
 
     void SelfTest()
     {
+        // --modtest=<folder with a mod's pieces.json + meshes.bin>: merging mod data into the catalog.
+        if (_args.FirstOrDefault(a => a.StartsWith("--modtest=")) is { } modTest)
+        {
+            string dir = modTest["--modtest=".Length..];
+            string json = System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "pieces.json"));
+            int piecesBefore = _cat.Pieces.Count, shapesBefore = MeshLibrary.Count;
+            int skipped = _cat.AddMod(json, "T");
+            MeshLibrary.AddFile(System.IO.Path.Combine(dir, "meshes.bin"));
+            GD.Print($"MODTEST: added {_cat.Pieces.Count - piecesBefore} skipped {skipped} shapes {MeshLibrary.Count - shapesBefore} mods {string.Join(",", _cat.Mods)}");
+            int again = _cat.AddMod(json, "T2");
+            var sample = _cat.ByPrefab.Values.First(p => p.Mod != null);
+            var ph = _cat.Placeholder("zz_unknown");
+            GD.Print($"MODTEST2: skipped {again} pieces {_cat.Pieces.Count - piecesBefore} mods {string.Join(",", _cat.Mods)} sample mod={sample.Mod} costUnknown={sample.CostUnknown} costs={sample.Costs.Count} placeholder missing={ph.Missing} same={ReferenceEquals(ph, _cat.Placeholder("zz_unknown"))} inCatalog={_cat.ByPrefab.ContainsKey("zz_unknown")}");
+        }
         GD.Print(StabilityCases());
         BuildDemo();
         Restabilize();

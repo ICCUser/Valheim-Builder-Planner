@@ -24,6 +24,15 @@ public static class MeshLibrary
         _raw = new();
         var abs = ProjectSettings.GlobalizePath(FilePath);
         if (!File.Exists(abs)) { GD.Print("No meshes.bin: pieces use simple blocks"); return; }
+        AddFile(abs);
+        GD.Print($"Loaded real shapes for {_raw.Count} pieces");
+    }
+
+    /// <summary>Adds the shapes of another file (a mod's). Pieces that already have a shape keep it.</summary>
+    public static void AddFile(string abs)
+    {
+        _raw ??= new();
+        if (!File.Exists(abs)) return;
         using var r = new BinaryReader(File.OpenRead(abs));
         if (new string(r.ReadChars(4)) != "VPM1") { GD.PushWarning("meshes.bin: unknown format"); return; }
         int n = r.ReadInt32();
@@ -47,9 +56,8 @@ public static class MeshLibrary
                 // orientation Godot expects here: the index order is kept as is.
                 if (vc > 0 && ic > 0) list.Add(new RawSurface(kind, pos, nrm, idx));
             }
-            if (list.Count > 0) _raw[prefab] = list;
+            if (list.Count > 0) _raw.TryAdd(prefab, list);
         }
-        GD.Print($"Loaded real shapes for {_raw.Count} pieces");
     }
 
     /// <summary>Mesh with one surface per look (wood, metal, cloth…), materials already assigned.</summary>

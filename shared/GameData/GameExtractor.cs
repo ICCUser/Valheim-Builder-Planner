@@ -22,8 +22,6 @@ namespace ValheimPlanner.GameData;
 public static class GameExtractor
 {
     public const int FormatVersion = 1;
-    const uint SnapTag = 20000;          // GameObject tag "snappoint"
-    static readonly string[] MaterialNames = { "Wood", "Stone", "Iron", "HardWood", "Marble", "Ashstone", "Ancient", "Ice", "Timberwood" };
 
     public sealed record Info(int Version, string GamePath, string Bundle, long BundleSize, DateTime BundleTime, string Unity, DateTime Extracted, int Pieces, int Shapes);
 
@@ -131,14 +129,7 @@ public static class GameExtractor
             foreach (var a in f.GetAssetsOfType(AssetClassID.MonoBehaviour))
             {
                 var si = a.GetScriptIndex(f);
-                if (!scriptKind.ContainsKey(si))
-                {
-                    var names = am.GetBaseField(afi, a).Children.Select(c => c.FieldName).ToHashSet();
-                    scriptKind[si] =
-                        names.Contains("m_craftingStation") && names.Contains("m_resources") && names.Contains("m_category") ? "Piece" :
-                        names.Contains("m_materialType") && names.Contains("m_supports") ? "WearNTear" :
-                        names.Contains("m_pieces") && names.Contains("m_categories") ? "PieceTable" : "";
-                }
+                if (!scriptKind.ContainsKey(si)) scriptKind[si] = PieceReader.KindOf(am.GetBaseField(afi, a));
                 if (scriptKind[si] == "PieceTable")
                 {
                     var bf = am.GetBaseField(afi, a);
@@ -150,9 +141,6 @@ public static class GameExtractor
             var categoryLabels = hammerTable["m_categoryLabels"]["Array"].Children.Select(c => c.AsString).ToList();
             var categoryIds = hammerTable["m_categories"]["Array"].Children.Select(c => c.AsInt).ToList();
 
-            List<AssetExternal> Components(AssetTypeValueField go) =>
-                go["m_Component"]["Array"].Children.Select(c => am.GetExtAsset(afi, c["component"])).ToList();
-
             var pieces = new List<PieceData>();
             var meshOut = new List<(string, List<MeshExtract.Surface>)>();
             var refs = hammerTable["m_pieces"]["Array"].Children;
@@ -161,7 +149,7 @@ public static class GameExtractor
                 if (pi % 8 == 0) P(0.30f + 0.55f * pi / refs.Count, "Reading pieces and shapes…");
                 var rootGo = am.GetExtAsset(afi, refs[pi]).baseField;
                 if (rootGo == null) continue;
-                var pd = ReadPiece(am, afi, rootGo, Components, GoOf, scriptKind);
+                var pd = PieceReader.Read(am, afi, rootGo);
                 if (pd == null) continue;
                 pieces.Add(pd);
                 try { meshOut.Add((pd.Prefab, MeshExtract.Extract(am, afi, bun, rootGo))); }
@@ -192,11 +180,7 @@ public static class GameExtractor
                 Pieces = pieces,
             };
             Directory.CreateDirectory(outDir);
-            File.WriteAllText(Path.Combine(outDir, "pieces.json"), JsonSerializer.Serialize(output, new JsonSerializerOptions
-            {
-                PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-                DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-            }));
+            File.WriteAllText(Path.Combine(outDir, "pieces.json"), JsonSerializer.Serialize(output, PieceReader.Json));
             MeshExtract.Write(Path.Combine(outDir, "meshes.bin"), meshOut);
 
             var bi = new FileInfo(bundlePath);
@@ -213,108 +197,6 @@ public static class GameExtractor
         }
     }
 
-    static PieceData? ReadPiece(AssetsManager am, AssetsFileInstance afi, AssetTypeValueField rootGo,
-        Func<AssetTypeValueField, List<AssetExternal>> Components, Func<AssetTypeValueField, AssetTypeValueField> GoOf,
-        Dictionary<ushort, string> scriptKind)
-    {
-        static Vector3 V3(AssetTypeValueField v) => new(v["x"].AsFloat, v["y"].AsFloat, v["z"].AsFloat);
-        static Quaternion Q(AssetTypeValueField v) => new(v["x"].AsFloat, v["y"].AsFloat, v["z"].AsFloat, v["w"].AsFloat);
-        static float R(float x) => MathF.Round(x, 4) + 0f;
-        static float[] A(Vector3 v) => new[] { R(v.X), R(v.Y), R(v.Z) };
-        static float[] AQ(Quaternion q) => new[] { R(q.X), R(q.Y), R(q.Z), R(q.W) };
-
-        AssetTypeValueField? piece = null, wnt = null;
-        foreach (var c in Components(rootGo).Where(c => c.info?.TypeId == 114))
-        {
-            var k = scriptKind.GetValueOrDefault(c.info!.GetScriptIndex(c.file.file), "");
-            if (k == "")
-            {
-                var n = c.baseField.Children.Select(x => x.FieldName).ToHashSet();
-                k = n.Contains("m_craftingStation") && n.Contains("m_resources") ? "Piece" : n.Contains("m_materialType") && n.Contains("m_supports") ? "WearNTear" : "";
-            }
-            if (k == "Piece") piece = c.baseField; else if (k == "WearNTear") wnt = c.baseField;
-        }
-        if (piece == null) return null;
-
-        var pd = new PieceData
-        {
-            Prefab = rootGo["m_Name"].AsString,
-            Name = piece["m_name"].AsString,
-            Category = piece["m_category"].AsInt,
-            Enabled = piece["m_enabled"].AsBool,
-            GroundPiece = piece["m_groundPiece"].AsBool,
-            GroundOnly = piece["m_groundOnly"].AsBool,
-            CanRotate = piece["m_canRotate"].AsBool,
-            Comfort = piece["m_comfort"].AsInt,
-        };
-        pd.Station = am.GetExtAsset(afi, piece["m_craftingStation"]).baseField?["m_name"].AsString;
-        foreach (var r in piece["m_resources"]["Array"].Children)
-        {
-            var item = am.GetExtAsset(afi, r["m_resItem"]).baseField;
-            pd.Resources.Add(new ResourceData(item != null ? GoOf(item)["m_Name"].AsString : "?", r["m_amount"].AsInt, r["m_recover"].AsBool)
-            { Token = item?["m_itemData"]["m_shared"]["m_name"].AsString ?? "" });
-        }
-        if (wnt != null)
-        {
-            int mt = wnt["m_materialType"].AsInt;
-            pd.Stability = new StabilityData(mt < MaterialNames.Length ? MaterialNames[mt] : mt.ToString(CultureInfo.InvariantCulture),
-                wnt["m_supports"].AsBool, A(V3(wnt["m_comOffset"])), R(wnt["m_health"].AsFloat), wnt["m_forceCorrectCOMCalculation"].AsBool);
-        }
-
-        // Walk hierarchy below the root; the root's own transform is replaced by the placement transform.
-        void Walk(AssetTypeValueField go, Matrix4x4 parent, Quaternion parentRot, Vector3 parentScale, bool isRoot, bool parentActive)
-        {
-            bool active = parentActive && go["m_IsActive"].AsBool;
-            var cs = Components(go);
-            var tr = cs.First(c => c.info!.TypeId is 4 or 224).baseField;
-            Matrix4x4 world; Quaternion rot; Vector3 scale;
-            if (isRoot) { world = Matrix4x4.Identity; rot = Quaternion.Identity; scale = Vector3.One; }
-            else
-            {
-                var lp = V3(tr["m_LocalPosition"]); var lq = Q(tr["m_LocalRotation"]); var ls = V3(tr["m_LocalScale"]);
-                world = Matrix4x4.CreateScale(ls) * Matrix4x4.CreateFromQuaternion(lq) * Matrix4x4.CreateTranslation(lp) * parent;
-                rot = parentRot * lq; scale = parentScale * ls;
-            }
-            if (!isRoot && go["m_Tag"].AsUInt == SnapTag)
-                pd.SnapPoints.Add(new SnapData(go["m_Name"].AsString, A(Vector3.Transform(Vector3.Zero, world))));
-
-            foreach (var c in cs)
-            {
-                var b = c.baseField; int t = c.info!.TypeId;
-                if (t is not (65 or 64 or 135 or 136) || b["m_IsTrigger"].AsBool) continue;
-                ColliderData cd;
-                if (t == 65)
-                    cd = new ColliderData("box", A(Vector3.Transform(V3(b["m_Center"]), world)), A(V3(b["m_Size"]) * scale), AQ(rot));
-                else if (t == 64)
-                {
-                    var mesh = am.GetExtAsset(afi, b["m_Mesh"]).baseField;
-                    if (mesh == null) continue;
-                    var aabb = mesh["m_LocalAABB"];
-                    cd = new ColliderData("mesh", A(Vector3.Transform(V3(aabb["m_Center"]), world)), A(V3(aabb["m_Extent"]) * 2 * scale), AQ(rot));
-                }
-                else if (t == 135)
-                {
-                    float rad = b["m_Radius"].AsFloat * MathF.Max(scale.X, MathF.Max(scale.Y, scale.Z));
-                    cd = new ColliderData("sphere", A(Vector3.Transform(V3(b["m_Center"]), world)), new[] { R(rad * 2), R(rad * 2), R(rad * 2) }, AQ(rot));
-                }
-                else
-                {
-                    int dir = b["m_Direction"].AsInt; float rad = b["m_Radius"].AsFloat, h = b["m_Height"].AsFloat;
-                    var size = new Vector3(rad * 2, rad * 2, rad * 2); if (dir == 0) size.X = h; else if (dir == 1) size.Y = h; else size.Z = h;
-                    cd = new ColliderData("capsule", A(Vector3.Transform(V3(b["m_Center"]), world)), A(size * scale), AQ(rot));
-                }
-                cd.Active = active && b["m_Enabled"].AsBool;
-                pd.Colliders.Add(cd);
-            }
-            foreach (var ch in tr["m_Children"]["Array"].Children)
-            {
-                var ct = am.GetExtAsset(afi, ch).baseField;
-                Walk(am.GetExtAsset(afi, ct["m_GameObject"]).baseField, world, rot, scale, false, active);
-            }
-        }
-        Walk(rootGo, Matrix4x4.Identity, Quaternion.Identity, Vector3.One, true, true);
-        return pd;
-    }
 
     static Dictionary<string, Dictionary<string, string>> LoadLocalization(AssetsManager am, string resourcesPath)
     {
@@ -359,33 +241,4 @@ public static class GameExtractor
         return rows;
     }
 
-    sealed class PieceData
-    {
-        public string Prefab { get; set; } = "";
-        public string Name { get; set; } = "";
-        public Dictionary<string, string>? Names { get; set; }
-        public Dictionary<string, string>? StationNames { get; set; }
-        public int Category { get; set; }
-        public bool Enabled { get; set; }
-        [JsonIgnore] public string? Station { get; set; }
-        public List<ResourceData> Resources { get; } = new();
-        public StabilityData? Stability { get; set; }
-        public List<SnapData> SnapPoints { get; } = new();
-        public List<ColliderData> Colliders { get; } = new();
-        public bool GroundPiece { get; set; }
-        public bool GroundOnly { get; set; }
-        public bool CanRotate { get; set; }
-        public int Comfort { get; set; }
-    }
-    sealed record ResourceData(string Item, int Amount, bool Recover)
-    {
-        [JsonIgnore] public string Token { get; set; } = "";
-        public Dictionary<string, string>? Names { get; set; }
-    }
-    sealed record StabilityData(string Material, bool Supports, float[] ComOffset, float Health, bool ForceCorrectCom);
-    sealed record SnapData(string Name, float[] Pos);
-    sealed record ColliderData(string Shape, float[] Center, float[] Size, float[] Rotation)
-    {
-        public bool Active { get; set; }
-    }
 }

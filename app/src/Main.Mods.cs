@@ -187,5 +187,31 @@ public partial class Main
     /// <summary>Pieces loaded as grey boxes whose mod has now been read become the real pieces.</summary>
     void UpgradeMissingPieces()
     {
+        bool any = false;
+        foreach (var p in _placed)
+        {
+            if (!p.Def.Missing || !_cat.ByPrefab.TryGetValue(p.Def.Prefab, out var real)) continue;
+            // Same Placed object (the undo history and the selection point at it), new shape.
+            _byBody.Remove(p.Body.GetInstanceId());
+            p.Body.QueueFree();
+            var basis = new Basis(Vector3.Up, Mathf.DegToRad(p.Rot * RotStepDeg));
+            var body = PieceVisuals.BuildSolid(real);
+            body.Transform = new Transform3D(basis, p.Pos);
+            _world.AddChild(body);
+            p.Def = real; p.Body = body; p.Node = StabilityNode.Create(real, p.Pos, basis);
+            p.Level = LevelOf(p.Node);
+            p.Meshes.Clear(); p.Meshes.AddRange(body.GetChildren().OfType<MeshInstance3D>());
+            _byBody[body.GetInstanceId()] = p;
+            any = true;
+        }
+        if (any) Restabilize();
     }
+
+    static StandardMaterial3D? _missingMat;
+    /// <summary>Look of a piece whose mod is not installed: a translucent grey box.</summary>
+    static StandardMaterial3D MissingMat => _missingMat ??= new StandardMaterial3D
+    {
+        AlbedoColor = new Color(0.62f, 0.62f, 0.66f, 0.55f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+        Roughness = 1f, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+    };
 }

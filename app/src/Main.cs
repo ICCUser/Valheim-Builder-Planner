@@ -785,7 +785,7 @@ public partial class Main : Node3D
 
     void Pipette()
     {
-        if (_hovered == null) return;
+        if (_hovered == null || _hovered.Def.Missing) return;
         SelectPiece(_hovered.Def);
         _rot = _hovered.Rot;
     }
@@ -966,6 +966,7 @@ public partial class Main : Node3D
                 tint = Stability.HighlightColor(Stability.ColorValue(p.Node.Support, m));
                 amt = 0.6f;
             }
+            if (p.Def.Missing) { foreach (var mi in p.Meshes) mi.MaterialOverride = _selection.Contains(p) ? _selMat : MissingMat; continue; }
             var baseMat = PieceShader.MaterialFor(p.Def);
             foreach (var mi in p.Meshes) { mi.MaterialOverride = mi.HasMeta("own") ? null : baseMat; PieceShader.SetTint(mi, tint, amt, emit); }
         }
@@ -1258,12 +1259,13 @@ public partial class Main : Node3D
         int missing = 0;
         foreach (var pp in plan.Pieces)
         {
-            if (!_cat.ByPrefab.TryGetValue(pp.Prefab, out var def)) { missing++; continue; }
+            // A piece that is not available here (its mod is not installed) stays in the plan as a grey box.
+            if (!_cat.ByPrefab.TryGetValue(pp.Prefab, out var def)) { missing++; def = _cat.Placeholder(pp.Prefab); }
             AddPiece(def, new Vector3(pp.Pos[0], pp.Pos[1], pp.Pos[2]), pp.Rot);
         }
         _loading = false;
         Restabilize();
-        if (missing > 0) GD.PushWarning($"{missing} pièces inconnues ignorées");
+        if (missing > 0) { _flash = Loc.N("{0} piece from a mod that is not installed", "{0} pieces from a mod that is not installed", missing); _flashUntil = Time.GetTicksMsec() + 8000; }
     }
 
     void ExportList(string path)
@@ -1368,8 +1370,15 @@ public partial class Main : Node3D
     {
         if (_args.Contains("--modwait") && _mods != null)
         {
+            // A plan opened while its mod is still being read: grey boxes first, the real pieces once the mod is ready.
+            string swapPlan = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "vp_swap.vplan.json");
+            System.IO.File.WriteAllText(swapPlan, "{\"format\":\"valheim-planner/1\",\"pieces\":[{\"prefab\":\"mm_corewood_planks_4x4\",\"pos\":[0,0,0],\"rot\":0},{\"prefab\":\"mm_corewood_planks_4x4\",\"pos\":[4,0,0],\"rot\":0},{\"prefab\":\"wood_floor\",\"pos\":[8,0,0],\"rot\":0}]}");
+            LoadPlan(swapPlan);
+            int missingBefore = _placed.Count(p => p.Def.Missing);
             var until = System.DateTime.UtcNow.AddSeconds(120);
             while (_mods.Busy && System.DateTime.UtcNow < until) { System.Threading.Thread.Sleep(50); _mods.Pump(); }
+            GD.Print($"SWAP: before {missingBefore} after {_placed.Count(p => p.Def.Missing)} pieces {_placed.Count} modded {_placed.Count(p => p.Def.Mod != null)} falls {_placed.Count(p => p.Node.Falls)}");
+            ClearAll();
             GD.Print($"MODS: {_mods.Entries.Count} mods, {_cat.Pieces.Count(p => p.Mod != null)} modded pieces, problems {_mods.Entries.Count(e => e.Problem != null)}");
             if (_cat.ByPrefab.TryGetValue("mm_corewood_planks_4x4", out var modDef))
             {
@@ -1396,6 +1405,19 @@ public partial class Main : Node3D
             GD.Print($"MODTEST2: skipped {again} pieces {_cat.Pieces.Count - piecesBefore} mods {string.Join(",", _cat.Mods)} sample mod={sample.Mod} costUnknown={sample.CostUnknown} costs={sample.Costs.Count} placeholder missing={ph.Missing} same={ReferenceEquals(ph, _cat.Placeholder("zz_unknown"))} inCatalog={_cat.ByPrefab.ContainsKey("zz_unknown")}");
         }
         GD.Print(StabilityCases());
+        // A plan holding a piece that is not available here (mod not installed) keeps it through load and save.
+        {
+            BuildDemo();
+            string f1 = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "vp_missing1.vplan.json"), f2 = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "vp_missing2.vplan.json");
+            SavePlan(f1, silent: true);
+            string withUnknown = new System.Text.RegularExpressions.Regex("\"pieces\":\\s*\\[").Replace(System.IO.File.ReadAllText(f1), m => m.Value + "{\"prefab\":\"zz_unknown_mod_piece\",\"pos\":[30,0,0],\"rot\":3},", 1);
+            System.IO.File.WriteAllText(f1, withUnknown);
+            ClearAll();
+            LoadPlan(f1);
+            SavePlan(f2, silent: true);
+            GD.Print($"MISSING: loaded {_placed.Count} placeholders {_placed.Count(p => p.Def.Missing)} saved-has-prefab {System.IO.File.ReadAllText(f2).Contains("zz_unknown_mod_piece")} falls {_placed.Count(p => p.Node.Falls)} injected {withUnknown.Contains("zz_unknown_mod_piece")}");
+            ClearAll();
+        }
         BuildDemo();
         Restabilize();
         int before = _placed.Count;

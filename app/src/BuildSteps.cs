@@ -51,6 +51,14 @@ public static class BuildSteps
         sb.AppendLine();
         sb.AppendLine(Loc.F("Pieces: {0}", all.Count));
         sb.AppendLine(Loc.F("Materials to gather: {0}", Costs(all.Select(a => a.Def))));
+        var unknown = Main.UnknownCostLines(all.Select(a => a.Def));
+        if (unknown.Count > 0)
+        {
+            sb.AppendLine(Loc.T("Modded pieces (cost not known):"));
+            foreach (var l in unknown) sb.AppendLine("  " + l);
+            var mods = all.Select(a => a.Def.Mod).Where(m => m != null).Distinct().ToList();
+            if (mods.Count > 0) sb.AppendLine(Loc.F("This plan uses mods: {0}. It needs them in the game, and Valheim turns achievements off while mods are loaded.", string.Join(", ", mods)));
+        }
         var stations = all.Select(a => a.Def.Station).Where(s => s != null).Distinct().ToList();
         if (stations.Count > 0) sb.AppendLine(Loc.F("Stations nearby: {0}", string.Join(", ", stations)));
         int step = 1;
@@ -64,7 +72,7 @@ public static class BuildSteps
                 sb.AppendLine();
                 sb.AppendLine("  [ ] " + Loc.F("Step {0} — {1}", step++, Loc.T(Names[s])));
                 foreach (var ln in lines)
-                    sb.AppendLine($"        {ln.Count,3} × {ln.Def.Label}   ({string.Join(", ", ln.Def.Costs.Select(c => $"{c.Amount * ln.Count} {c.Label}"))})");
+                    sb.AppendLine($"        {ln.Count,3} × {(ln.Def.Missing ? ln.Def.Prefab : ln.Def.Label)}   ({(ln.Def.CostUnknown || ln.Def.Missing ? Loc.T("modded piece, cost not known") : string.Join(", ", ln.Def.Costs.Select(c => $"{c.Amount * ln.Count} {c.Label}")))})");
             }
         }
         return sb.ToString();

@@ -338,7 +338,7 @@ public partial class Main : Node3D
         bOpen.Pressed += () => { SetFreeCursor(true); _openDlg.PopupCentered(new Vector2I(900, 600)); };
         bSave.Pressed += () => { SetFreeCursor(true); _saveDlg.PopupCentered(new Vector2I(900, 600)); };
 
-        foreach (var b in new[] { bNew, bOpen, bSave, bList }) tb.AddChild(b);
+        foreach (var b in new[] { bNew, bOpen, bSave, bList, BuildModsButton(layer) }) tb.AddChild(b);
 
         tb.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
         _stabBtn = UiTheme.Btn("Stability view (V)", toggle: true);
@@ -371,6 +371,7 @@ public partial class Main : Node3D
         _cats.AddThemeConstantOverride("v_separation", 4);
         vb.AddChild(_cats);
         FillCategories(_catId);
+        vb.AddChild(BuildModFilter());
         _search = new LineEdit { PlaceholderText = "Search for a piece…", ClearButtonEnabled = true };
         _search.TextChanged += _ => RefreshList();
         vb.AddChild(_search);
@@ -465,6 +466,7 @@ public partial class Main : Node3D
 
         _rectView = new ColorRect { Color = new Color(1f, 0.85f, 0.2f, 0.18f), Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
         layer.AddChild(_rectView);
+        RefreshModUi();
     }
 
     /// <summary>Category tabs (game names, already translated) as toggle buttons.</summary>
@@ -492,6 +494,7 @@ public partial class Main : Node3D
     void OnLanguageChanged()
     {
         FillCategories(_catId);
+        RefreshModUi();
         FillExportMenu();
         RefreshGuide();
         RefreshList();
@@ -508,6 +511,7 @@ public partial class Main : Node3D
         _list.Clear();
         foreach (var p in _cat.Pieces)
         {
+            if (!ModVisible(p)) continue;
             if (_catId >= 0 && p.Category != _catId) continue;
             if (q.Length > 0 && !p.Label.Contains(q, StringComparison.OrdinalIgnoreCase) && !p.Prefab.Contains(q, StringComparison.OrdinalIgnoreCase)) continue;
             _listed.Add(p);
@@ -518,8 +522,8 @@ public partial class Main : Node3D
                 if (idx >= 0 && idx < _list.ItemCount) _list.SetItemIcon(idx, tex);
                 if (_current == def) _infoIcon.Texture = tex;
             });
-            int i = _list.AddItem(p.Label, icon);
-            _list.SetItemTooltip(i, $"{p.Label}  {p.SizeText}\n{CostText(p)}");
+            int i = _list.AddItem(ListLabel(p), icon);
+            _list.SetItemTooltip(i, p.Mod != null ? $"{p.Label}  {p.SizeText}\n" + Loc.F("From mod: {0}", p.Mod) : $"{p.Label}  {p.SizeText}\n{CostText(p)}");
         }
         if (_current != null && _listed.IndexOf(_current) is var sel and >= 0) _list.Select(sel);
     }
@@ -537,7 +541,7 @@ public partial class Main : Node3D
         AddChild(_ghost);
         _ghost.Visible = false;
         _manualSnap = -1;
-        _info.Text = $"{def.Label}  {def.SizeText}\n" + Loc.F("Cost: {0}", CostText(def)) + "\n" + Loc.F("Station: {0}", def.Station ?? Loc.T("none")) + "\n" + Loc.F("Material: {0}", MaterialName(def.Material)) + "\n" + Loc.F("Snap points: {0}", def.Snaps.Count);
+        _info.Text = def.Mod != null || def.Missing ? ModInfoText(def) : $"{def.Label}  {def.SizeText}\n" + Loc.F("Cost: {0}", CostText(def)) + "\n" + Loc.F("Station: {0}", def.Station ?? Loc.T("none")) + "\n" + Loc.F("Material: {0}", MaterialName(def.Material)) + "\n" + Loc.F("Snap points: {0}", def.Snaps.Count);
         int idx = _listed.IndexOf(def);
         if (idx >= 0) _list.Select(idx);
     }
@@ -558,7 +562,9 @@ public partial class Main : Node3D
         var totals = _placed.SelectMany(p => p.Def.Costs).GroupBy(c => c.Label).Select(g => (g.Key, g.Sum(c => c.Amount))).OrderByDescending(t => t.Item2);
         bool any = false;
         foreach (var (label, n) in totals) { sb.AppendLine($"  {n,5} × {label}"); any = true; }
-        if (!any) sb.AppendLine("  " + Loc.T("(nothing yet)"));
+        bool unknownCosts = _placed.Any(p => p.Def.CostUnknown || p.Def.Missing);
+        if (!any && !unknownCosts) sb.AppendLine("  " + Loc.T("(nothing yet)"));
+        AppendUnknownCosts(sb, _placed.Select(p => p.Def));
         int falling = _placed.Count(p => p.Node.Falls);
         if (falling > 0)
         {
@@ -573,6 +579,7 @@ public partial class Main : Node3D
             foreach (var s in stations) sb.AppendLine($"  • {s}");
         }
         if (_planMode) { sb.Insert(0, LevelReport()); UpdatePlanLabel(); }
+        sb.Insert(0, ModNotice());
         _tally.Text = sb.ToString().Replace("\r\n", "\n");
     }
 
@@ -594,6 +601,7 @@ public partial class Main : Node3D
         sb.AppendLine(Loc.T("Materials for this floor:"));
         foreach (var g in here.SelectMany(p => p.Def.Costs).GroupBy(c => c.Label).OrderByDescending(g => g.Sum(c => c.Amount)))
             sb.AppendLine($"  {g.Sum(c => c.Amount),5} × {g.Key}");
+        AppendUnknownCosts(sb, here.Select(p => p.Def));
         sb.AppendLine();
         sb.AppendLine("── " + Loc.T("Whole plan") + " ──");
         return sb.ToString();
@@ -858,6 +866,7 @@ public partial class Main : Node3D
         if (_gridSnap) status.Append("[" + Loc.T("0.5 m grid") + "]   ");
         if (_free && !_planMode) status.Append("[" + Loc.T("menu — Tab to go back") + "]");
         if (_selection.Count > 0) status.Append("   " + Loc.F("Selection: {0} (Ctrl+C copy · Del delete · Esc clear)", _selection.Count));
+        if (_mods?.CurrentName is { } readingMod) status.Append("   " + Loc.F("Reading mod: {0}…", readingMod));
         if (Time.GetTicksMsec() < _flashUntil) status.Insert(0, "► " + _flash + "   ");
         _status.Text = status.ToString();
 
@@ -1362,6 +1371,15 @@ public partial class Main : Node3D
             var until = System.DateTime.UtcNow.AddSeconds(120);
             while (_mods.Busy && System.DateTime.UtcNow < until) { System.Threading.Thread.Sleep(50); _mods.Pump(); }
             GD.Print($"MODS: {_mods.Entries.Count} mods, {_cat.Pieces.Count(p => p.Mod != null)} modded pieces, problems {_mods.Entries.Count(e => e.Problem != null)}");
+            if (_cat.ByPrefab.TryGetValue("mm_corewood_planks_4x4", out var modDef))
+            {
+                BuildDemo();
+                for (int i = 0; i < 3; i++) AddPiece(modDef, new Vector3(20 + i * 4, 0, 0), 0);
+                Restabilize();
+                UpdateTally();
+                GD.Print("MODTALLY:\n" + _tally.Text + "\nMODINFO: " + ModInfoText(modDef).Replace("\n", " | ") + "\nMODEXPORT:\n" + string.Join("\n", BuildSteps.Export(_placed.Select(p => (p.Def, p.Level)), LevelHeight).Split('\n').Where(l => l.Contains("mod", StringComparison.OrdinalIgnoreCase) || l.Contains("cœur 4x4"))) + "\nMODEND");
+                ClearAll();
+            }
         }
         // --modtest=<folder with a mod's pieces.json + meshes.bin>: merging mod data into the catalog.
         if (_args.FirstOrDefault(a => a.StartsWith("--modtest=")) is { } modTest)
@@ -1519,6 +1537,29 @@ public partial class Main : Node3D
             SelectPiece(null);
             SetPlanMode(true);
             ChangeLevel(int.Parse(planArg["--plan=".Length..]));
+        }
+        // --modshot=panel|list|build: mod screens (needs VBP_MOD_DIRS, see Mods.cs)
+        var modShot = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--modshot="))?["--modshot=".Length..];
+        if (modShot != null && _mods != null)
+        {
+            for (int i = 0; i < 9000 && _mods.Busy; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            var modPieces = _cat.Pieces.Where(p => p.Mod != null).ToList();
+            float x = 6;
+            foreach (var d in modPieces.Where(p => p.Snaps.Count >= 4).Take(3).Concat(modPieces.Where(p => p.Category == 4).Take(3)))
+            {
+                AddPiece(d, new Vector3(x, 0.05f, 2), 8);
+                x += Mathf.Clamp(d.Radius * 1.3f, 2.5f, 6f);
+            }
+            Restabilize();
+            if (modShot == "panel") { SelectPiece(null); OpenMods(); }
+            else if (modShot == "list" && modPieces.Count > 0)
+            {
+                _modFilterName = modPieces[0].Mod; RefreshModUi(); RefreshList();
+                SelectPiece(modPieces.First(p => p.Snaps.Count >= 4));
+            }
+            else SelectPiece(null);
+            if (modShot != "panel") { _cam.Position = new Vector3(4, 6.5f, 14); _yaw = Mathf.DegToRad(-12); _pitch = Mathf.DegToRad(-22); ApplyCamRotation(); }
+            UpdateTally();
         }
         for (int i = 0; i < 20 || (_thumbs.Busy && i < 3000); i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         var img = GetViewport().GetTexture().GetImage();

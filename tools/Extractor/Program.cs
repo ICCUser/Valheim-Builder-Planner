@@ -7,6 +7,29 @@ using AssetsTools.NET.Extra;
 using ValheimPlanner.GameData;
 
 if (args.Length > 0 && args[0] == "meshcheck") return MeshCheck(args[1], args[2]);
+if (args.Length > 0 && args[0] == "mods")
+{
+    // Extractor mods [ValheimFolder | pluginsDir;pluginsDir…]   lists the mod bundles found
+    var found = args.Length > 1 && !GameExtractor.IsValheimFolder(args[1])
+        ? ModScanner.Find(args[1].Split(';').Select(d => (Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(d)))) ?? d, Path.GetFullPath(d))))
+        : ModScanner.Find(args.Length > 1 ? args[1] : GameExtractor.FindInstalls().FirstOrDefault());
+    foreach (var c in found) Console.WriteLine($"{c.Id} | {c.Name} | {string.Join(", ", c.Sources)} | {c.Bundle.Size}");
+    Console.WriteLine($"{found.Count} bundle(s)");
+    return 0;
+}
+if (args.Length > 0 && args[0] == "mod")
+{
+    // Extractor mod <bundlePath> <outDir>   reads one mod bundle
+    var cand = ModScanner.Candidate(Path.GetFullPath(args[1]), null, "file");
+    var swm = System.Diagnostics.Stopwatch.StartNew();
+    try
+    {
+        var mi = ModExtractor.Run(cand, args[2]);
+        Console.WriteLine($"{mi.Name}: {mi.Pieces} pieces, {mi.Shapes} shapes, {mi.Skipped} skipped, {swm.Elapsed.TotalSeconds:0.0} s");
+        return 0;
+    }
+    catch (Exception e) { Console.Error.WriteLine($"{cand.Name}: cannot read ({e.GetType().Name}: {e.Message})"); return 3; }
+}
 
 string? game = args.Length > 0 ? args[0] : GameExtractor.FindInstalls().FirstOrDefault();
 if (game == null || !GameExtractor.IsValheimFolder(game)) { Console.Error.WriteLine("Valheim install not found"); return 1; }

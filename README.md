@@ -31,6 +31,13 @@ The planner is a separate program: it never changes your game. Once your plan is
 | ![Guide](docs/images/02_guide.png) | ![Floor view](docs/images/03_floor_view.png) |
 | ![Stability](docs/images/04_stability.png) | ![Pieces](docs/images/05_pieces.png) |
 
+## Building mods
+If you have building mods installed (BepInEx folder, r2modman or Thunderstore profiles), the planner finds them automatically and adds their pieces, marked with ◆. No mod installed: it stays plain vanilla.
+
+- **You get:** real shapes, snap points, stability material, and translated names when the mod provides them.
+- **You don't get:** material costs and crafting stations, because mods set them in their own code. These pieces are listed as "cost not known".
+- **In game:** a plan with modded pieces needs those mods, and Valheim turns achievements off while mods are loaded.
+- Mods are only read as data, never run. Nothing is sent anywhere and no mod data is included. A mod that can't be read is skipped and reported in the **Mods** panel.
 ## Install
 1. Download the latest release from [GitHub Releases](https://github.com/ICCUser/valheim-builder-planner/releases) or Nexus Mods, and unzip it anywhere.
 2. Run `ValheimBuilderPlanner.exe` (Windows 64-bit). Valheim must be installed (Steam is found automatically, or choose the folder).
@@ -43,7 +50,7 @@ Godot 4.7 .NET + .NET 8 SDK. Run `run-dev.bat`, or open `app/` in Godot. `tools/
 The exe is not code-signed yet, so Windows SmartScreen may show "Windows protected your PC": click **More info → Run anyway**.
 
 Every release is built from this repository by GitHub Actions, and GitHub attests it: you can check that your download was built here from the public source with
-`gh attestation verify ValheimBuilderPlanner-v1.0.1-win64.zip -R ICCUser/Valheim-Builder-Planner`
+`gh attestation verify ValheimBuilderPlanner-v1.1.0-win64.zip -R ICCUser/Valheim-Builder-Planner`
 (attestations are listed [here](https://github.com/ICCUser/Valheim-Builder-Planner/attestations)). Free signing through SignPath Foundation is planned once the project is more established: see [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md).
 
 ## Translations

@@ -1404,6 +1404,18 @@ public partial class Main : Node3D
             var ph = _cat.Placeholder("zz_unknown");
             GD.Print($"MODTEST2: skipped {again} pieces {_cat.Pieces.Count - piecesBefore} mods {string.Join(",", _cat.Mods)} sample mod={sample.Mod} costUnknown={sample.CostUnknown} costs={sample.Costs.Count} placeholder missing={ph.Missing} same={ReferenceEquals(ph, _cat.Placeholder("zz_unknown"))} inCatalog={_cat.ByPrefab.ContainsKey("zz_unknown")}");
         }
+        // A mod with a material this version doesn't know, or an odd prefab name, must not break anything.
+        {
+            string odd = "{\"pieces\":[{\"prefab\":\"zz/odd:piece..\",\"enabled\":true,\"category\":0,\"costUnknown\":true,\"resources\":[],\"snapPoints\":[],\"colliders\":[],\"stability\":{\"material\":\"FutureMaterial\",\"supports\":true,\"comOffset\":[0,0,0],\"forceCorrectCom\":false}}]}";
+            _cat.AddMod(odd, "OddMod");
+            var oddDef = _cat.ByPrefab["zz/odd:piece.."];
+            var oddPlaced = AddPiece(oddDef, new Vector3(40, 0, 0), 0);
+            Restabilize();
+            string thumb = System.IO.Path.GetFileName(Thumbs.FileFor(oddDef));
+            GD.Print($"ODDMOD: material {oddDef.Material ?? "none"} falls {oddPlaced.Node.Falls} thumbSafe {thumb.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) < 0 && System.IO.Path.GetDirectoryName(Thumbs.FileFor(oddDef)) == Thumbs.CacheDir.TrimEnd('/', '\\').Replace('/', System.IO.Path.DirectorySeparatorChar)}");
+            ClearAll();
+            _cat.Pieces.Remove(oddDef); _cat.ByPrefab.Remove(oddDef.Prefab); _cat.Mods.Remove("OddMod");
+        }
         GD.Print(StabilityCases());
         // A plan holding a piece that is not available here (mod not installed) keeps it through load and save.
         {

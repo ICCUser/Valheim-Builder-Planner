@@ -38,6 +38,7 @@ If you have building mods installed (BepInEx folder, r2modman or Thunderstore pr
 - **You don't get:** material costs and crafting stations, because mods set them in their own code. These pieces are listed as "cost not known".
 - **In game:** a plan with modded pieces needs those mods, and Valheim turns achievements off while mods are loaded.
 - Mods are only read as data, never run. Nothing is sent anywhere and no mod data is included. A mod that can't be read is skipped and reported in the **Mods** panel.
+
 ## Install
 1. Download the latest release from [GitHub Releases](https://github.com/ICCUser/valheim-builder-planner/releases) or Nexus Mods, and unzip it anywhere.
 2. Run `ValheimBuilderPlanner.exe` (Windows 64-bit). Valheim must be installed (Steam is found automatically, or choose the folder).

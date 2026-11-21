@@ -57,7 +57,7 @@ public static class PackedMesh
         int bits = pv["m_BitSize"].AsByte;
         var raw = Unpack(pv["m_Data"]["Array"].AsByteArray, (int)pv["m_NumItems"].AsUInt, bits);
         float range = pv["m_Range"].AsFloat, start = pv["m_Start"].AsFloat;
-        float scale = bits == 0 ? 0f : 1f / ((1u << bits) - 1);
+        float scale = bits == 0 ? 0f : (float)(1.0 / ((1UL << bits) - 1));
         var res = new float[raw.Length];
         for (int i = 0; i < raw.Length; i++) res[i] = raw[i] * scale * range + start;
         return res;
@@ -69,7 +69,8 @@ public static class PackedMesh
     /// <summary>Values of <paramref name="bitSize"/> bits each, packed least significant bit first.</summary>
     static uint[] Unpack(byte[] data, int count, int bitSize)
     {
-        if (bitSize <= 0 || bitSize > 32 || (long)count * bitSize > (long)data.Length * 8) return Array.Empty<uint>();
+        if (bitSize == 0) return new uint[count];               // every value equals the start value
+        if (bitSize < 0 || bitSize > 32 || (long)count * bitSize > (long)data.Length * 8) return Array.Empty<uint>();
         var res = new uint[count];
         int index = 0, bitPos = 0;
         for (int i = 0; i < count; i++)

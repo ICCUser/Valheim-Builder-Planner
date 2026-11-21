@@ -7,6 +7,7 @@
 - New Mods panel (hide a mod's pieces), piece filter (all / vanilla / one mod), notice when a plan needs mods.
 - A piece whose mod is not installed stays in your plan as a grey box instead of being lost, also when importing blueprints.
 - Mods are only read as data, never run. Nothing is sent anywhere, and no mod data is included in the download.
+
 ## 1.0.1
 - Releases are now built by GitHub Actions from the public source, with a GitHub build provenance attestation (`gh attestation verify`), and published automatically on GitHub and Nexus Mods.
 - Clearer explanation of the two ways to rebuild a plan in game: vanilla by hand (achievements stay on) or with the PlanBuild mod (achievements off while mods are loaded).

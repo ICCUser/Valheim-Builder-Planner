@@ -20,6 +20,7 @@ BUILDING MODS
 Building mods installed on this computer (BepInEx, r2modman, Thunderstore) are found automatically; their pieces
 are marked with a diamond. Their material costs are not known. A plan using them needs those mods in game.
 Mods are only read as data, never run. Without mods, nothing changes.
+
 Your plans, settings and the data read from the game are stored in %APPDATA%\ValheimBuilderPlanner.
 Unofficial fan tool, not affiliated with Iron Gate or Coffee Stain. Valheim is a trademark of Iron Gate AB.
 License: MIT.

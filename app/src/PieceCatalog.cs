@@ -94,7 +94,7 @@ public sealed class PieceCatalog
 
         foreach (var p in root.GetProperty("pieces").EnumerateArray())
         {
-            var def = ParsePiece(p, null);
+            var def = ParsePiece(p, null, cat.Materials);
             if (def == null) continue;
             cat.Pieces.Add(def);
             cat.ByPrefab[def.Prefab] = def;
@@ -113,7 +113,7 @@ public sealed class PieceCatalog
         foreach (var p in doc.RootElement.GetProperty("pieces").EnumerateArray())
         {
             PieceDef? def;
-            try { def = ParsePiece(p, modName); } catch (System.Exception) { skipped++; continue; }
+            try { def = ParsePiece(p, modName, Materials); } catch (System.Exception) { skipped++; continue; }
             if (def == null) continue;
             if (ByPrefab.ContainsKey(def.Prefab)) { skipped++; continue; }
             Pieces.Add(def);
@@ -134,7 +134,7 @@ public sealed class PieceCatalog
         return _placeholders[prefab] = def;
     }
 
-    static PieceDef? ParsePiece(JsonElement p, string? mod)
+    static PieceDef? ParsePiece(JsonElement p, string? mod, Dictionary<string, MaterialProps> known)
     {
         {
             if (!p.GetProperty("enabled").GetBoolean()) return null;
@@ -150,7 +150,8 @@ public sealed class PieceCatalog
                 Names = Names(p),
                 Category = p.GetProperty("category").GetInt32(),
                 StationNames = Names(p, "stationNames"),
-                Material = st.ValueKind == JsonValueKind.Object ? st.GetProperty("material").GetString() : null,
+                Material = st.ValueKind != JsonValueKind.Object ? null
+                    : st.GetProperty("material").GetString() is { } mat && (mod == null || known.ContainsKey(mat)) ? mat : null,   // a mod's unknown material: no stability, no crash
                 Supports = st.ValueKind != JsonValueKind.Object || st.GetProperty("supports").GetBoolean(),
                 ComOffset = st.ValueKind == JsonValueKind.Object ? Pos(st.GetProperty("comOffset")) : Vector3.Zero,
             };

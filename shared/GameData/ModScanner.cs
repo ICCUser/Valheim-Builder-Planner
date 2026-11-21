@@ -81,7 +81,13 @@ public static class ModScanner
                 byKey[key] = Candidate(file, plugins, label);
             }
         }
-        return byKey.Values.ToList();
+        // Different versions of one mod across profiles: read the newest, list every place it was found.
+        return byKey.Values.GroupBy(c => c.Id, StringComparer.OrdinalIgnoreCase).Select(g =>
+        {
+            var best = g.OrderByDescending(c => c.Bundle.TimeUtc).ThenByDescending(c => c.Bundle.Size).First();
+            foreach (var s in g.SelectMany(c => c.Sources)) if (!best.Sources.Contains(s)) best.Sources.Add(s);
+            return best;
+        }).ToList();
     }
 
     /// <summary>Describes one bundle. <paramref name="pluginsDir"/> may be null for a bundle given directly.</summary>

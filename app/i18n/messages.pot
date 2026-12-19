@@ -353,7 +353,7 @@ msgid "Reading mod: {0}…"
 msgstr ""
 
 #: src/Main.cs:902
-msgid "Here: the piece would fall"
+msgid "Here: not enough support, can't build"
 msgstr ""
 
 #: src/Main.cs:902
@@ -361,30 +361,48 @@ msgstr ""
 msgid "Here: stability {0:0}/{1:0}"
 msgstr ""
 
-#: src/Main.cs:1153
+#: src/Main.cs:1075
+msgid "Not enough support: this piece would break"
+msgstr ""
+
+#: src/Main.cs:1107
+#, csharp-format
+msgid "{0} piece collapsed — Ctrl+Z to restore"
+msgid_plural "{0} pieces collapsed — Ctrl+Z to restore"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/Main.cs:1187
 msgid "Nothing selected (Ctrl+click to select)"
 msgstr ""
 
-#: src/Main.cs:1157
+#: src/Main.cs:1192
 #, csharp-format
 msgid "{0} piece copied — Ctrl+V to paste"
 msgid_plural "{0} pieces copied — Ctrl+V to paste"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/Main.cs:1204
+#: src/Main.cs:1239
 #, csharp-format
 msgid "Pasting {0} piece — click: place · wheel/R: rotate · Esc: stop"
 msgid_plural "Pasting {0} pieces — click: place · wheel/R: rotate · Esc: stop"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/Main.cs:1244
+#: src/Main.cs:1257
+#, csharp-format
+msgid "Not enough support: {0} piece would break"
+msgid_plural "Not enough support: {0} pieces would break"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/Main.cs:1294
 #, csharp-format
 msgid "Plan saved: {0}"
 msgstr ""
 
-#: src/Main.cs:1268 src/Main.Export.cs:156 src/Main.Mods.cs:169
+#: src/Main.cs:1318 src/Main.Export.cs:156 src/Main.Mods.cs:169
 #, csharp-format
 msgid "{0} piece from a mod that is not installed"
 msgid_plural "{0} pieces from a mod that is not installed"
@@ -476,20 +494,20 @@ msgid_plural "{0} rotations rounded to the game's steps"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/Main.Export.cs:180
+#: src/Main.Export.cs:181
 msgid "click to place it"
 msgstr ""
 
-#: src/Main.Export.cs:194
+#: src/Main.Export.cs:195
 #, csharp-format
 msgid "Could not write {0}: {1}"
 msgstr ""
 
-#: src/Main.Export.cs:196
+#: src/Main.Export.cs:197
 msgid "Tick at least one destination."
 msgstr ""
 
-#: src/Main.Export.cs:197
+#: src/Main.Export.cs:198
 #, csharp-format
 msgid "Sent! In game: join your world again, take the Blueprint Rune and open its \"{0}\" tab. The plan appears as ghost pieces to build with your materials."
 msgstr ""

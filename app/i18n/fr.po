@@ -355,38 +355,56 @@ msgid "Reading mod: {0}…"
 msgstr "Lecture du mod : {0}…"
 
 #: src/Main.cs:902
-msgid "Here: the piece would fall"
-msgstr "Ici : la pièce tomberait"
+msgid "Here: not enough support, can't build"
+msgstr "Ici : pas assez de support, construction impossible"
 
 #: src/Main.cs:902
 #, csharp-format
 msgid "Here: stability {0:0}/{1:0}"
 msgstr "Ici : stabilité {0:0}/{1:0}"
 
-#: src/Main.cs:1153
+#: src/Main.cs:1075
+msgid "Not enough support: this piece would break"
+msgstr "Pas assez de support : cette pièce casserait"
+
+#: src/Main.cs:1107
+#, csharp-format
+msgid "{0} piece collapsed — Ctrl+Z to restore"
+msgid_plural "{0} pieces collapsed — Ctrl+Z to restore"
+msgstr[0] "{0} pièce effondrée — Ctrl+Z pour restaurer"
+msgstr[1] "{0} pièces effondrées — Ctrl+Z pour restaurer"
+
+#: src/Main.cs:1187
 msgid "Nothing selected (Ctrl+click to select)"
 msgstr "Rien de sélectionné (Ctrl+clic pour sélectionner)"
 
-#: src/Main.cs:1157
+#: src/Main.cs:1192
 #, csharp-format
 msgid "{0} piece copied — Ctrl+V to paste"
 msgid_plural "{0} pieces copied — Ctrl+V to paste"
 msgstr[0] "{0} pièce copiée — Ctrl+V pour coller"
 msgstr[1] "{0} pièces copiées — Ctrl+V pour coller"
 
-#: src/Main.cs:1204
+#: src/Main.cs:1239
 #, csharp-format
 msgid "Pasting {0} piece — click: place · wheel/R: rotate · Esc: stop"
 msgid_plural "Pasting {0} pieces — click: place · wheel/R: rotate · Esc: stop"
 msgstr[0] "Collage de {0} pièce — clic : poser · molette/R : tourner · Échap : arrêter"
 msgstr[1] "Collage de {0} pièces — clic : poser · molette/R : tourner · Échap : arrêter"
 
-#: src/Main.cs:1244
+#: src/Main.cs:1257
+#, csharp-format
+msgid "Not enough support: {0} piece would break"
+msgid_plural "Not enough support: {0} pieces would break"
+msgstr[0] "Pas assez de support : {0} pièce casserait"
+msgstr[1] "Pas assez de support : {0} pièces casseraient"
+
+#: src/Main.cs:1294
 #, csharp-format
 msgid "Plan saved: {0}"
 msgstr "Plan enregistré : {0}"
 
-#: src/Main.cs:1268 src/Main.Export.cs:156 src/Main.Mods.cs:169
+#: src/Main.cs:1318 src/Main.Export.cs:156 src/Main.Mods.cs:169
 #, csharp-format
 msgid "{0} piece from a mod that is not installed"
 msgid_plural "{0} pieces from a mod that is not installed"
@@ -478,20 +496,20 @@ msgid_plural "{0} rotations rounded to the game's steps"
 msgstr[0] "{0} rotation arrondie aux crans du jeu"
 msgstr[1] "{0} rotations arrondies aux crans du jeu"
 
-#: src/Main.Export.cs:180
+#: src/Main.Export.cs:181
 msgid "click to place it"
 msgstr "clique pour le poser"
 
-#: src/Main.Export.cs:194
+#: src/Main.Export.cs:195
 #, csharp-format
 msgid "Could not write {0}: {1}"
 msgstr "Impossible d'écrire {0} : {1}"
 
-#: src/Main.Export.cs:196
+#: src/Main.Export.cs:197
 msgid "Tick at least one destination."
 msgstr "Coche au moins une destination."
 
-#: src/Main.Export.cs:197
+#: src/Main.Export.cs:198
 #, csharp-format
 msgid "Sent! In game: join your world again, take the Blueprint Rune and open its \"{0}\" tab. The plan appears as ghost pieces to build with your materials."
 msgstr "Envoyé ! Dans le jeu : reviens dans ton monde, prends la rune de plan (Blueprint Rune) et ouvre son onglet \"{0}\". Le plan apparaît en pièces fantômes à construire avec tes matériaux."

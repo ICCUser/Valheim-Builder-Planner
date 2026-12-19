@@ -7,6 +7,7 @@
 - New Mods panel (hide a mod's pieces), piece filter (all / vanilla / one mod), notice when a plan needs mods.
 - A piece whose mod is not installed stays in your plan as a grey box instead of being lost, also when importing blueprints.
 - Mods are only read as data, never run. Nothing is sent anywhere, and no mod data is included in the download.
+- Stability now works like in the game: a piece past the support limit can't be placed, and removing a support breaks what it was holding (Ctrl+Z restores it). Plans and blueprints you open are never altered: their unstable pieces stay in red.
 
 ## 1.0.1
 - Releases are now built by GitHub Actions from the public source, with a GitHub build provenance attestation (`gh attestation verify`), and published automatically on GitHub and Nexus Mods.

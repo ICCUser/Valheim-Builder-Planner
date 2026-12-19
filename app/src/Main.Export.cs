@@ -172,6 +172,7 @@ public partial class Main
         else
         {
             var anchor = placedList.OrderBy(k => k.Pos.Y).ThenBy(k => k.Pos.X).ThenBy(k => k.Pos.Z).First();
+            _clipboardFromFile = true;
             _clipboard = placedList.Select(k => (k.Def, k.Pos - anchor.Pos, k.Rot)).ToList();
             int a = _clipboard.FindIndex(c => c.Item2 == Vector3.Zero && c.Item1 == anchor.Def);
             if (a > 0) (_clipboard[0], _clipboard[a]) = (_clipboard[a], _clipboard[0]);

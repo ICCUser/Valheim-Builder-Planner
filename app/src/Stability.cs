@@ -81,7 +81,7 @@ public sealed class StabilityNode
         var n = new StabilityNode { Def = def, Pos = pos, Basis = basis, Com = pos + basis * def.ComOffset };
         foreach (var b in def.Boxes)
         {
-            if (b.Fake) continue;
+            if (b.Fake && !def.Missing) continue;      // a grey box stands for a real piece: what touches it rests on it
             var axes = basis * new Basis(b.Rotation);
             var col = new Obb(pos + basis * b.Center, axes, b.Size / 2, b.IsMesh);
             n.Colliders.Add(col);
@@ -151,12 +151,16 @@ public static class Stability
         var (gmin, gmax) = BoundsAabb(ghost);
         foreach (var o in nodes)
         {
-            if (!o.Participates || o.Falls || !o.Def.Supports) continue;
+            if ((!o.Participates && !o.Def.Missing) || o.Falls || !o.Def.Supports) continue;
             if (o.Pos.DistanceTo(ghost.Pos) > o.Def.Radius + ghost.Def.Radius + 1f) continue;
             AddContacts(ghost, o, gmin, gmax);
         }
         return Compute(ghost, mats);
     }
+
+    /// <summary>False when the game would break this piece right after it is placed here.</summary>
+    public static bool CanStand(StabilityNode ghost, IReadOnlyList<StabilityNode> nodes, Dictionary<string, MaterialProps> mats) =>
+        !ghost.Participates || Evaluate(ghost, nodes, mats) >= mats[ghost.Def.Material!].MinSupport;
 
     public static float MaxSupport(StabilityNode n, Dictionary<string, MaterialProps> mats) =>
         n.Participates ? mats[n.Def.Material!].MaxSupport : 0;
@@ -186,6 +190,8 @@ public static class Stability
         var com = n.Com;
         foreach (var (o, col) in n.Touching)
         {
+            // A grey box (mod not installed) has unknown strength: never break what rests on it.
+            if (o.Def.Missing) { best = Mathf.Max(best, m.MinSupport); continue; }
             if (o.Falls || !o.Def.Supports || !o.Participates) continue;
             float dist = com.DistanceTo(o.Com) + 0.1f;
             float distPos = com.DistanceTo(o.Pos) + 0.1f;

@@ -873,6 +873,7 @@ public partial class Main : Node3D
         if (_pasting) { UpdatePaste(hit); return; }
 
         if (_ghost == null || _current == null) return;
+        if (_frozenGhost is { } fg) { ShowGhost(fg.Pos, fg.Basis, false); return; }
         if (hit == null) { _ghost.Visible = false; _ghostValid = false; return; }
 
         var basis = new Basis(Vector3.Up, Mathf.DegToRad(_rot * RotStepDeg));
@@ -887,11 +888,20 @@ public partial class Main : Node3D
         {
             pos.X = Mathf.Snapped(pos.X, 0.5f); pos.Z = Mathf.Snapped(pos.Z, 0.5f);
         }
+        ShowGhost(pos, basis, _ghostSnapped);
+    }
+
+    /// <summary>Screenshots only: keeps the ghost at a fixed spot instead of following the mouse.</summary>
+    (Vector3 Pos, Basis Basis)? _frozenGhost;
+
+    void ShowGhost(Vector3 pos, Basis basis, bool snapped)
+    {
+        if (_ghost == null || _current == null) return;
         _ghostPos = pos;
         _ghost.Transform = new Transform3D(basis, pos);
         _ghost.Visible = true;
         _ghostValid = true;
-        var mat = PieceVisuals.GhostMaterial(_ghostSnapped);
+        var mat = PieceVisuals.GhostMaterial(snapped);
         if (_current.Material != null)
         {
             // Preview the support this piece would get here.
@@ -899,7 +909,7 @@ public partial class Main : Node3D
             float s = Stability.Evaluate(gn, _placed.Select(p => p.Node).ToList(), _cat.Materials);
             var m = _cat.Materials[_current.Material];
             mat = s < m.MinSupport ? GhostTint(new Color(1, 0.1f, 0.1f)) : GhostTint(Stability.HighlightColor(Stability.ColorValue(s, m)));
-            _status.Text += "   " + (s < m.MinSupport ? Loc.T("Here: the piece would fall") : Loc.F("Here: stability {0:0}/{1:0}", s, m.MaxSupport));
+            _status.Text += "   " + (s < m.MinSupport ? Loc.T("Here: not enough support, can't build") : Loc.F("Here: stability {0:0}/{1:0}", s, m.MaxSupport));
         }
         foreach (var mi in _ghostMeshes) mi.MaterialOverride = mat;
     }
@@ -1059,8 +1069,22 @@ public partial class Main : Node3D
         p.Body.QueueFree();
     }
 
+    void Flash(string text, ulong ms = 3500)
+    {
+        _flash = text;
+        _flashUntil = Time.GetTicksMsec() + ms;
+    }
+
     void PlaceCurrent()
     {
+        // The game breaks a piece placed under its minimum support, so it can't be built here either.
+        var basis = new Basis(Vector3.Up, Mathf.DegToRad(_rot * RotStepDeg));
+        var node = StabilityNode.Create(_current!, _ghostPos, basis);
+        if (!Stability.CanStand(node, _placed.Select(x => x.Node).ToList(), _cat.Materials))
+        {
+            Flash(Loc.T("Not enough support: this piece would break"));
+            return;
+        }
         var p = AddPiece(_current!, _ghostPos, _rot);
         PushUndo(new() { (true, p) });
         Restabilize();
@@ -1071,10 +1095,26 @@ public partial class Main : Node3D
         if (_selection.Count > 0) { DeleteSelection(); return; }
         if (_hovered == null) return;
         var p = _hovered;
-        Remove(p);
-        PushUndo(new() { (false, p) });
         _hovered = null;
+        RemoveWithCollapse(new() { p });
+    }
+
+    /// <summary>
+    /// Removes pieces, then breaks whatever only they were holding up, like the game does. One undo restores everything.
+    /// Pieces that were already unstable (from an opened file) are left alone: opening or editing never deletes them silently.
+    /// </summary>
+    void RemoveWithCollapse(List<Placed> pieces)
+    {
+        var alreadyFalling = _placed.Where(x => x.Node.Falls).ToHashSet();
+        foreach (var p in pieces) Remove(p);
+        Stability.Solve(_placed.Select(x => x.Node).ToList(), _cat.Materials);
+        var broken = _placed.Where(x => x.Node.Falls && !alreadyFalling.Contains(x)).ToList();
+        foreach (var p in broken) Remove(p);
+        PushUndo(pieces.Concat(broken).Select(p => (false, p)).ToList());
+        _selection.Clear();
         Restabilize();
+        if (broken.Count > 0)
+            Flash(Loc.N("{0} piece collapsed — Ctrl+Z to restore", "{0} pieces collapsed — Ctrl+Z to restore", broken.Count), 5000);
     }
 
     void PushUndo(List<(bool Added, Placed P)> batch)
@@ -1089,12 +1129,18 @@ public partial class Main : Node3D
         if (_undo.Count == 0) return;
         var batch = _undo[^1];
         _undo.RemoveAt(_undo.Count - 1);
+        var restored = new Dictionary<Placed, Placed>();
         for (int i = batch.Count - 1; i >= 0; i--)
         {
             var (added, p) = batch[i];
             if (added) { if (_placed.Contains(p)) Remove(p); }
-            else AddPiece(p.Def, p.Pos, p.Rot);
+            else restored[p] = AddPiece(p.Def, p.Pos, p.Rot);
         }
+        // Older undo steps must point at the restored pieces, or undoing them would miss these pieces.
+        if (restored.Count > 0)
+            foreach (var older in _undo)
+                for (int i = 0; i < older.Count; i++)
+                    if (restored.TryGetValue(older[i].P, out var now)) older[i] = (older[i].Added, now);
         _selection.Clear();
         Restabilize();
     }
@@ -1110,7 +1156,7 @@ public partial class Main : Node3D
     // ------------------------------------------------------------------ selection & copy/paste
     readonly HashSet<Placed> _selection = new();
     List<(PieceDef Def, Vector3 Off, int Rot)>? _clipboard;
-    bool _pasting, _pasteValid;
+    bool _pasting, _pasteValid, _clipboardFromFile;
     Node3D? _pasteGhost;
     List<MeshInstance3D> _pasteMeshes = new();
     Vector3 _pastePos;
@@ -1141,17 +1187,16 @@ public partial class Main : Node3D
 
     void DeleteSelection()
     {
-        var batch = _selection.Where(_placed.Contains).Select(p => (false, p)).ToList();
-        foreach (var (_, p) in batch) Remove(p);
+        var pieces = _selection.Where(_placed.Contains).ToList();
         _selection.Clear();
-        PushUndo(batch);
-        Restabilize();
+        if (pieces.Count > 0) RemoveWithCollapse(pieces);
     }
 
     void CopySelection()
     {
         if (_selection.Count == 0) { _status.Text = Loc.T("Nothing selected (Ctrl+click to select)"); return; }
         var anchor = _selection.OrderBy(p => p.Level).ThenBy(p => p.Pos.Y).ThenBy(p => p.Pos.X).ThenBy(p => p.Pos.Z).First();
+        _clipboardFromFile = false;
         _clipboard = new() { (anchor.Def, Vector3.Zero, anchor.Rot) };
         foreach (var p in _selection) if (p != anchor) _clipboard.Add((p.Def, p.Pos - anchor.Pos, p.Rot));
         _flash = Loc.N("{0} piece copied — Ctrl+V to paste", "{0} pieces copied — Ctrl+V to paste", _clipboard.Count);
@@ -1208,6 +1253,21 @@ public partial class Main : Node3D
     {
         if (_clipboard == null || !_pasteValid) return;
         var groupBasis = new Basis(Vector3.Up, Mathf.DegToRad(_rot * RotStepDeg));
+        // A copied group must hold up where it lands. A build imported from a file is placed as it is, unstable parts in red.
+        if (!_clipboardFromFile)
+        {
+            var existing = _placed.Select(p => p.Node).ToList();
+            var incoming = _clipboard.Select(c => StabilityNode.Create(c.Def, _pastePos + groupBasis * c.Off,
+                new Basis(Vector3.Up, Mathf.DegToRad(((c.Rot + _rot) % 16) * RotStepDeg)))).ToList();
+            Stability.Solve(existing.Concat(incoming).ToList(), _cat.Materials);
+            int wouldBreak = incoming.Count(n => n.Falls);
+            Stability.Solve(existing, _cat.Materials);
+            if (wouldBreak > 0)
+            {
+                Flash(Loc.N("Not enough support: {0} piece would break", "Not enough support: {0} pieces would break", wouldBreak));
+                return;
+            }
+        }
         var batch = new List<(bool, Placed)>();
         foreach (var (def, off, rot) in _clipboard)
             batch.Add((true, AddPiece(def, _pastePos + groupBasis * off, (rot + _rot) % 16)));
@@ -1417,6 +1477,44 @@ public partial class Main : Node3D
             _cat.Pieces.Remove(oddDef); _cat.ByPrefab.Remove(oddDef.Prefab); _cat.Mods.Remove("OddMod");
         }
         GD.Print(StabilityCases());
+        // Building past the limit is refused; removing a support breaks what it held; undo brings it all back.
+        {
+            var savedCurrent = _current;
+            int savedRot = _rot;
+            _rot = 0;
+            void Try(string prefab, Vector3 pos) { _current = _cat.ByPrefab[prefab]; _ghostPos = pos; PlaceCurrent(); }
+            Try("wood_beam", new Vector3(0, 10, 0));
+            int floating = _placed.Count;
+            Try("wood_pole2", new Vector3(0, 1, 0));
+            var pole = _placed[0];
+            for (int i = 0; i < 30; i++) Try("wood_beam", new Vector3(1 + 2 * i, 2, 0));
+            int built = _placed.Count, red = _placed.Count(p => p.Node.Falls);
+            _hovered = pole; RemoveHovered();
+            int afterCollapse = _placed.Count;
+            string collapseMsg = _flash;
+            Undo();
+            int afterUndo = _placed.Count, redAfterUndo = _placed.Count(p => p.Node.Falls);
+            _selection.Clear(); _selection.Add(_placed.First(p => p.Def.Prefab == "wood_pole2")); CopySelection();
+            _pastePos = new Vector3(50, 20, 0); _pasteValid = true; PlacePaste();
+            int afterBadPaste = _placed.Count;
+            ClearSelection(); ClearAll();
+            // A file with an unstable piece keeps it (red); deleting something else doesn't remove it.
+            AddPiece(_cat.ByPrefab["wood_beam"], new Vector3(0, 10, 0), 0);
+            var keep = AddPiece(_cat.ByPrefab["wood_floor"], Vector3.Zero, 0);
+            Restabilize();
+            _hovered = keep; RemoveHovered();
+            int fileKept = _placed.Count(p => p.Node.Falls);
+            ClearAll();
+            // Something resting on a grey box (mod not installed) is never refused.
+            AddPiece(_cat.Placeholder("zz_unknown"), new Vector3(0, 5, 0), 0);
+            Restabilize();
+            var boxTop = _placed[0].Def.Boxes.Max(b => b.Center.Y + b.Size.Y / 2);
+            Try("wood_floor", new Vector3(0, 5 + boxTop, 0));
+            int onGrey = _placed.Count - 1, onGreyRed = _placed.Count(p => p.Node.Falls);
+            ClearAll();
+            _current = savedCurrent; _rot = savedRot; _flash = ""; _flashUntil = 0;
+            GD.Print($"LIMIT: floating {floating} built {built} red {red} afterCollapse {afterCollapse} afterUndo {afterUndo} redAfterUndo {redAfterUndo} afterBadPaste {afterBadPaste} fileKept {fileKept} onGrey {onGrey} onGreyRed {onGreyRed} msg \"{collapseMsg}\"");
+        }
         // A plan holding a piece that is not available here (mod not installed) keeps it through load and save.
         {
             BuildDemo();
@@ -1538,6 +1636,33 @@ public partial class Main : Node3D
             SelectPiece(null);
             for (int i = 0; i < 20; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             GetViewport().GetTexture().GetImage().SavePng(path);
+            GetTree().Quit();
+            return;
+        }
+        // --limit / --limit-collapse: the stability limit, for the test report
+        bool limit = OS.GetCmdlineUserArgs().Contains("--limit"), collapse = OS.GetCmdlineUserArgs().Contains("--limit-collapse");
+        if (limit || collapse)
+        {
+            var pole = _cat.ByPrefab["wood_pole2"]; var beam = _cat.ByPrefab["wood_beam"];
+            for (int i = 0; i < 8; i++) AddPiece(pole, new Vector3(0, 1 + 2 * i, 0), 0);      // 8 poles = 16 m, the most wood can do
+            var cantPole = AddPiece(pole, new Vector3(5, 1, 0), 0);
+            for (int i = 0; i < 4; i++) AddPiece(beam, new Vector3(6 + 2 * i, 2, 0), 0);        // 4 beams = 8 m out
+            Restabilize();
+            _stabBtn.ButtonPressed = true;
+            if (limit)
+            {
+                SelectPiece(beam);
+                _frozenGhost = (new Vector3(14, 2, 0), Basis.Identity);                       // the 5th beam: refused
+            }
+            else
+            {
+                SelectPiece(null);
+                _hovered = cantPole; RemoveHovered();
+            }
+            _cam.Position = new Vector3(7, 9, 27); _yaw = 0; _pitch = Mathf.DegToRad(-4); ApplyCamRotation();
+            for (int i = 0; i < 20 || (_thumbs.Busy && i < 3000); i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            GetViewport().GetTexture().GetImage().SavePng(path);
+            GD.Print($"Screenshot saved: {path}");
             GetTree().Quit();
             return;
         }

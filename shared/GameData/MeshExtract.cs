@@ -40,7 +40,7 @@ public static class MeshExtract
             if (mf.baseField == null) return -1;
             if (Builtin(afi, mf.baseField["m_Mesh"]) is { } prim) return prim.Pos.Count;
             var mesh = am.GetExtAsset(afi, mf.baseField["m_Mesh"]).baseField;
-            return mesh == null ? -1 : (int)mesh["m_VertexData"]["m_VertexCount"].AsUInt;
+            return mesh == null ? -1 : PackedMesh.VertexCount(mesh);
         }
 
         void Walk(AssetTypeValueField go, Matrix4x4 parent, bool isRoot, bool parentActive)
@@ -74,7 +74,7 @@ public static class MeshExtract
                         var re = am.GetExtAsset(afi, r);
                         if (re.baseField == null || re.info?.TypeId is not (23 or 137)) continue;   // particles, lights… have no shape
                         int v = re.info.TypeId == 137
-                            ? (int)(am.GetExtAsset(afi, re.baseField["m_Mesh"]).baseField?["m_VertexData"]["m_VertexCount"].AsUInt ?? 0)
+                            ? (am.GetExtAsset(afi, re.baseField["m_Mesh"]).baseField is { } skm ? PackedMesh.VertexCount(skm) : 0)
                             : MeshVerts(re);
                         if (v < 0) continue;
                         total += v;
@@ -144,15 +144,17 @@ public static class MeshExtract
         return 255;
     }
 
-    static void AddMesh(AssetTypeValueField mesh, List<string> mats, Matrix4x4 world, Dictionary<byte, Surface> outSurfaces, BundleFileInstance bun)
+    /// <summary>Geometry of a Mesh asset in its own space: positions, normals (null when the mesh has none), triangle indices.</summary>
+    public static bool Decode(AssetTypeValueField mesh, BundleFileInstance bun, out Vector3[] pos, out Vector3[]? nrm, out int[] idx)
     {
-        if (mesh["m_MeshCompression"].AsInt != 0) return;
+        if (mesh["m_MeshCompression"].AsInt != 0 && PackedMesh.TryDecode(mesh, out pos, out nrm, out idx)) return true;
+        pos = Array.Empty<Vector3>(); nrm = null; idx = Array.Empty<int>();
         var vd = mesh["m_VertexData"];
         int vc = (int)vd["m_VertexCount"].AsUInt;
         byte[] data = vd["m_DataSize"].AsByteArray;
         if (data.Length == 0 && mesh["m_StreamData"]["size"].AsUInt > 0)
             data = ReadStream(bun, mesh["m_StreamData"]["path"].AsString, (long)mesh["m_StreamData"]["offset"].AsULong, (int)mesh["m_StreamData"]["size"].AsUInt);
-        if (vc == 0 || data.Length == 0) return;
+        if (vc == 0 || data.Length == 0) return false;
 
         var channels = vd["m_Channels"]["Array"].Children
             .Select(c => (Stream: c["stream"].AsByte, Offset: c["offset"].AsByte, Format: c["format"].AsByte, Dim: (byte)(c["dimension"].AsByte & 0xF))).ToList();
@@ -177,18 +179,38 @@ public static class MeshExtract
         }
 
         bool hasNormal = channels.Count > 1 && channels[1].Dim >= 3;
+        pos = new Vector3[vc];
+        if (hasNormal) nrm = new Vector3[vc];
+        for (int v = 0; v < vc; v++)
+        {
+            pos[v] = Read3(0, v);
+            if (hasNormal) nrm![v] = Read3(1, v);
+        }
+
+        byte[] ib = mesh["m_IndexBuffer"]["Array"].AsByteArray;
+        bool i32 = mesh["m_IndexFormat"].AsInt == 1;
+        int n = ib.Length / (i32 ? 4 : 2);
+        idx = new int[n];
+        for (int k = 0; k < n; k++) idx[k] = i32 ? BitConverter.ToInt32(ib, k * 4) : BitConverter.ToUInt16(ib, k * 2);
+        return true;
+    }
+
+    static void AddMesh(AssetTypeValueField mesh, List<string> mats, Matrix4x4 world, Dictionary<byte, Surface> outSurfaces, BundleFileInstance bun)
+    {
+        if (!Decode(mesh, bun, out var lp, out var ln, out var allIdx)) return;
+        int vc = lp.Length;
+        bool i32 = mesh["m_IndexFormat"].AsInt == 1;
+
         Matrix4x4.Invert(world, out var inv);
         var nrmMat = Matrix4x4.Transpose(inv);
         var pos = new Vector3[vc]; var nrm = new Vector3[vc];
         for (int v = 0; v < vc; v++)
         {
-            pos[v] = Vector3.Transform(Read3(0, v), world);
-            var n = hasNormal ? Vector3.TransformNormal(Read3(1, v), nrmMat) : Vector3.UnitY;
+            pos[v] = Vector3.Transform(lp[v], world);
+            var n = ln != null ? Vector3.TransformNormal(ln[v], nrmMat) : Vector3.UnitY;
             nrm[v] = n.LengthSquared() > 1e-12f ? Vector3.Normalize(n) : Vector3.UnitY;
         }
 
-        byte[] ib = mesh["m_IndexBuffer"]["Array"].AsByteArray;
-        bool i32 = mesh["m_IndexFormat"].AsInt == 1;
         var subs = mesh["m_SubMeshes"]["Array"].Children;
         for (int si = 0; si < subs.Count; si++)
         {
@@ -198,12 +220,11 @@ public static class MeshExtract
             if (IsSnowMat(matName)) continue;
             byte kind = KindOf(matName);
             if (!outSurfaces.TryGetValue(kind, out var surf)) outSurfaces[kind] = surf = new Surface { Kind = kind };
-            int first = (int)sm["firstByte"].AsUInt, count = (int)sm["indexCount"].AsUInt, baseV = sm["baseVertex"].AsInt;
+            int first = (int)sm["firstByte"].AsUInt / (i32 ? 4 : 2), count = (int)sm["indexCount"].AsUInt, baseV = sm["baseVertex"].AsInt;
             var map = new Dictionary<int, int>();
-            for (int k = 0; k < count; k++)
+            for (int k = 0; k < count && first + k < allIdx.Length; k++)
             {
-                int raw = i32 ? BitConverter.ToInt32(ib, first + k * 4) : BitConverter.ToUInt16(ib, first + k * 2);
-                int vi = raw + baseV;
+                int vi = allIdx[first + k] + baseV;
                 if ((uint)vi >= (uint)vc) { vi = 0; }
                 if (!map.TryGetValue(vi, out int ni))
                 {

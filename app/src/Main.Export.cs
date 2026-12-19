@@ -134,8 +134,11 @@ public partial class Main
         try { imp = PlanBuildExport.Parse(File.ReadAllText(path), path.EndsWith(".vbuild", StringComparison.OrdinalIgnoreCase), RotStepDeg); }
         catch (Exception e) { _flash = Loc.F("Could not read {0}: {1}", Path.GetFileName(path), e.Message); _flashUntil = Time.GetTicksMsec() + 6000; return; }
 
-        var known = imp.Pieces.Where(p => _cat.ByPrefab.ContainsKey(p.Prefab)).Select(p => (Def: _cat.ByPrefab[p.Prefab], p.Pos, p.Rot)).ToList();
-        int unknown = imp.Pieces.Count - known.Count;
+        // Pieces that are not available here (mod not installed) are kept as grey boxes.
+        var known = imp.Pieces.Where(p => !string.IsNullOrWhiteSpace(p.Prefab))
+            .Select(p => (Def: _cat.ByPrefab.TryGetValue(p.Prefab, out var d) ? d : _cat.Placeholder(p.Prefab), p.Pos, p.Rot)).ToList();
+        int unknown = known.Count(k => k.Def.Missing);
+        if (unknown == known.Count) known.Clear();          // nothing recognisable: not a Valheim build
         if (known.Count == 0)
         {
             _flash = Loc.T("This file contains no Valheim building pieces.");
@@ -150,7 +153,7 @@ public partial class Main
 
         string name = imp.Name.Length > 0 ? imp.Name : Path.GetFileNameWithoutExtension(path);
         var msg = Loc.F("Imported \"{0}\"", name) + " · " + Loc.N("{0} piece", "{0} pieces", known.Count);
-        if (unknown > 0) msg += " · " + Loc.N("{0} modded piece skipped", "{0} modded pieces skipped", unknown);
+        if (unknown > 0) msg += " · " + Loc.N("{0} piece from a mod that is not installed", "{0} pieces from a mod that is not installed", unknown);
         if (imp.Tilted + imp.OffGrid > 0) msg += " · " + Loc.N("{0} rotation rounded to the game's steps", "{0} rotations rounded to the game's steps", imp.Tilted + imp.OffGrid);
 
         if (_placed.Count == 0)
@@ -169,6 +172,7 @@ public partial class Main
         else
         {
             var anchor = placedList.OrderBy(k => k.Pos.Y).ThenBy(k => k.Pos.X).ThenBy(k => k.Pos.Z).First();
+            _clipboardFromFile = true;
             _clipboard = placedList.Select(k => (k.Def, k.Pos - anchor.Pos, k.Rot)).ToList();
             int a = _clipboard.FindIndex(c => c.Item2 == Vector3.Zero && c.Item1 == anchor.Def);
             if (a > 0) (_clipboard[0], _clipboard[a]) = (_clipboard[a], _clipboard[0]);

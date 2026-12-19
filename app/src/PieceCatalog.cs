@@ -36,6 +36,12 @@ public sealed class PieceDef
     public string? Station => StationNames == null ? null : Loc.Game(StationNames, "?");
     public string? Material { get; init; }
     public bool Supports { get; init; } = true;
+    /// <summary>Name of the mod this piece comes from; null for the game's own pieces.</summary>
+    public string? Mod { get; init; }
+    /// <summary>The mod sets the cost in its code, so the planner cannot know it.</summary>
+    public bool CostUnknown { get; init; }
+    /// <summary>Piece of a plan that is not available here (mod not installed): shown as a grey box.</summary>
+    public bool Missing { get; init; }
     public Vector3 ComOffset { get; init; }
     public bool ForceCorrectCom { get; set; }
     public List<Cost> Costs { get; } = new();
@@ -57,6 +63,9 @@ public sealed class PieceCatalog
     public Dictionary<string, PieceDef> ByPrefab { get; } = new();
     public List<CategoryDef> Categories { get; } = new();
     public Dictionary<string, MaterialProps> Materials { get; } = new();
+    /// <summary>Names of the mods whose pieces were added, in load order.</summary>
+    public List<string> Mods { get; } = new();
+    readonly Dictionary<string, PieceDef> _placeholders = new();
 
     // Unity is left-handed (+Z forward); Godot is right-handed (-Z forward). Mirror Z.
     static Vector3 Pos(JsonElement a) => new(a[0].GetSingle(), a[1].GetSingle(), -a[2].GetSingle());
@@ -85,18 +94,64 @@ public sealed class PieceCatalog
 
         foreach (var p in root.GetProperty("pieces").EnumerateArray())
         {
-            if (!p.GetProperty("enabled").GetBoolean()) continue;
+            var def = ParsePiece(p, null, cat.Materials);
+            if (def == null) continue;
+            cat.Pieces.Add(def);
+            cat.ByPrefab[def.Prefab] = def;
+        }
+        return cat;
+    }
+
+    /// <summary>
+    /// Adds the pieces of one mod (same JSON format as the game's pieces). A prefab name that already exists
+    /// (in the game or in a mod loaded earlier) is left alone. Returns how many pieces were skipped for that reason.
+    /// </summary>
+    public int AddMod(string json, string modName)
+    {
+        int skipped = 0;
+        using var doc = JsonDocument.Parse(json);
+        foreach (var p in doc.RootElement.GetProperty("pieces").EnumerateArray())
+        {
+            PieceDef? def;
+            try { def = ParsePiece(p, modName, Materials); } catch (System.Exception) { skipped++; continue; }
+            if (def == null) continue;
+            if (ByPrefab.ContainsKey(def.Prefab)) { skipped++; continue; }
+            Pieces.Add(def);
+            ByPrefab[def.Prefab] = def;
+            if (!Mods.Contains(modName)) Mods.Add(modName);
+        }
+        return skipped;
+    }
+
+    /// <summary>Stand-in for a piece that is in a plan but not available here (its mod is not installed).</summary>
+    public PieceDef Placeholder(string prefab)
+    {
+        if (_placeholders.TryGetValue(prefab, out var known)) return known;
+        var def = new PieceDef { Prefab = prefab, Category = -2, Missing = true, Supports = true };
+        def.Boxes.Add(new BoxDef(new Vector3(0, 0.5f, 0), Vector3.One, Quaternion.Identity, Fake: true));
+        def.Radius = 1.4f;
+        def.Dims = new[] { 1f, 1f, 1f };
+        return _placeholders[prefab] = def;
+    }
+
+    static PieceDef? ParsePiece(JsonElement p, string? mod, Dictionary<string, MaterialProps> known)
+    {
+        {
+            if (!p.GetProperty("enabled").GetBoolean()) return null;
             string prefab = p.GetProperty("prefab").GetString()!;
-            if (prefab == "piece_repair") continue;
+            if (prefab == "piece_repair") return null;
 
             p.TryGetProperty("stability", out var st);
             var def = new PieceDef
             {
+                Mod = mod,
+                CostUnknown = mod != null && p.TryGetProperty("costUnknown", out var cu) && cu.ValueKind == JsonValueKind.True,
                 Prefab = prefab,
                 Names = Names(p),
                 Category = p.GetProperty("category").GetInt32(),
                 StationNames = Names(p, "stationNames"),
-                Material = st.ValueKind == JsonValueKind.Object ? st.GetProperty("material").GetString() : null,
+                Material = st.ValueKind != JsonValueKind.Object ? null
+                    : st.GetProperty("material").GetString() is { } mat && (mod == null || known.ContainsKey(mat)) ? mat : null,   // a mod's unknown material: no stability, no crash
                 Supports = st.ValueKind != JsonValueKind.Object || st.GetProperty("supports").GetBoolean(),
                 ComOffset = st.ValueKind == JsonValueKind.Object ? Pos(st.GetProperty("comOffset")) : Vector3.Zero,
             };
@@ -128,11 +183,8 @@ public sealed class PieceCatalog
                 def.Triangle = def.Snaps.ToArray();
 
             def.Dims = ComputeSize(def);
-
-            cat.Pieces.Add(def);
-            cat.ByPrefab[prefab] = def;
+            return def;
         }
-        return cat;
     }
 
     static Dictionary<string, string>? Names(JsonElement e, string prop = "names")

@@ -25,25 +25,38 @@ msgstr "Pièces : {0}"
 msgid "Materials to gather: {0}"
 msgstr "Matériaux à réunir : {0}"
 
-#: src/BuildSteps.cs:55
+#: src/BuildSteps.cs:57 src/Main.Mods.cs:183
+msgid "Modded pieces (cost not known):"
+msgstr "Pièces de mods (coût inconnu) :"
+
+#: src/BuildSteps.cs:60 src/Main.Mods.cs:167
+#, csharp-format
+msgid "This plan uses mods: {0}. It needs them in the game, and Valheim turns achievements off while mods are loaded."
+msgstr "Ce plan utilise des mods : {0}. Il faut les avoir dans le jeu, et Valheim désactive les succès tant que des mods sont chargés."
+
+#: src/BuildSteps.cs:63
 #, csharp-format
 msgid "Stations nearby: {0}"
 msgstr "Ateliers à proximité : {0}"
 
-#: src/BuildSteps.cs:60
+#: src/BuildSteps.cs:68
 #, csharp-format
 msgid "FLOOR {0}  (from {1} to {2} m)"
 msgstr "ÉTAGE {0}  (de {1} à {2} m)"
 
-#: src/BuildSteps.cs:61
+#: src/BuildSteps.cs:69
 #, csharp-format
 msgid "Materials: {0}"
 msgstr "Matériaux : {0}"
 
-#: src/BuildSteps.cs:65
+#: src/BuildSteps.cs:73
 #, csharp-format
 msgid "Step {0} — {1}"
 msgstr "Étape {0} — {1}"
+
+#: src/BuildSteps.cs:75
+msgid "modded piece, cost not known"
+msgstr "pièce de mod, coût inconnu"
 
 #: src/BuildSteps.cs
 msgid "Floors and foundations"
@@ -95,273 +108,308 @@ msgstr "Tab : menu / souris · Souris : regarder · {0} : voler · Espace/C : mo
 msgid "Page Up / Page Down: change floor · Wheel: zoom · Right drag or {0}: move view · Left click: place · R / Shift+R: rotate · Middle click: remove · Shift+middle click: pick piece · Ctrl+Z: undo · P: back to 3D"
 msgstr "Page↑ / Page↓ : changer d'étage · Molette : zoom · Clic droit glissé ou {0} : déplacer la vue · Clic gauche : poser · R / Maj+R : tourner · Clic molette : supprimer · Maj+clic molette : pipette · Ctrl+Z : annuler · P : retour en 3D"
 
-#: src/Main.cs:166
+#: src/Main.cs:173
 #, csharp-format
 msgid "Last plan restored ({0} piece)"
 msgid_plural "Last plan restored ({0} pieces)"
 msgstr[0] "Dernier plan restauré ({0} pièce)"
 msgstr[1] "Dernier plan restauré ({0} pièces)"
 
-#: src/Main.cs:322
+#: src/Main.cs:330
 msgid "New"
 msgstr "Nouveau"
 
-#: src/Main.cs:323
+#: src/Main.cs:331
 msgid "Open…"
 msgstr "Ouvrir…"
 
-#: src/Main.cs:324
+#: src/Main.cs:332
 msgid "Save…"
 msgstr "Enregistrer…"
 
-#: src/Main.cs:326
+#: src/Main.cs:334
 msgid "Clear the whole current plan?\n(Save it first if you want to keep it.)"
 msgstr "Effacer tout le plan en cours ?\n(Pense à l'enregistrer avant si tu veux le garder.)"
 
-#: src/Main.cs:326
+#: src/Main.cs:334
 msgid "New plan"
 msgstr "Nouveau plan"
 
-#: src/Main.cs:326
+#: src/Main.cs:334
 msgid "Clear"
 msgstr "Effacer"
 
-#: src/Main.cs:326
+#: src/Main.cs:334
 msgid "Cancel"
 msgstr "Annuler"
 
-#: src/Main.cs:336
+#: src/Main.cs:344
 msgid "Stability view (V)"
 msgstr "Vue stabilité (V)"
 
-#: src/Main.cs:339
+#: src/Main.cs:347
 msgid "Floor view (P)"
 msgstr "Vue par étage (P)"
 
-#: src/Main.cs:341
+#: src/Main.cs:349
 msgid "Guide (B)"
 msgstr "Guide (B)"
 
-#: src/Main.cs:346
+#: src/Main.cs:354
 msgid "Language"
 msgstr "Langue"
 
-#: src/Main.cs:360
+#: src/Main.cs:368
 msgid "Pieces"
 msgstr "Pièces"
 
-#: src/Main.cs:366
+#: src/Main.cs:375
 msgid "Search for a piece…"
 msgstr "Rechercher une pièce…"
 
-#: src/Main.cs:388
+#: src/Main.cs:397
 msgid "Selected piece"
 msgstr "Pièce choisie"
 
-#: src/Main.cs:397 src/Main.cs:526
+#: src/Main.cs:406 src/Main.cs:538
 msgid "Choose a piece on the left, or aim at one and press Shift+middle click."
 msgstr "Choisis une pièce à gauche, ou vise-en une et fais Maj+clic molette."
 
-#: src/Main.cs:399
+#: src/Main.cs:408
 msgid "Plan"
 msgstr "Plan"
 
-#: src/Main.cs:446
+#: src/Main.cs:455
 msgid "Save plan"
 msgstr "Enregistrer le plan"
 
-#: src/Main.cs:449
+#: src/Main.cs:458
 msgid "Open plan"
 msgstr "Ouvrir un plan"
 
-#: src/Main.cs:453
+#: src/Main.cs:462
 msgid "Export build list"
 msgstr "Exporter la liste de construction"
 
-#: src/Main.cs:479
+#: src/Main.cs:489
 msgid "All"
 msgstr "Tout"
 
-#: src/Main.cs:532
+#: src/Main.cs:526 src/Main.Mods.cs:151
+#, csharp-format
+msgid "From mod: {0}"
+msgstr "Mod : {0}"
+
+#: src/Main.cs:544 src/Main.Mods.cs:152
 #, csharp-format
 msgid "Cost: {0}"
 msgstr "Coût : {0}"
 
-#: src/Main.cs:532
+#: src/Main.cs:544
 #, csharp-format
 msgid "Station: {0}"
 msgstr "Atelier : {0}"
 
-#: src/Main.cs:532
+#: src/Main.cs:544
 msgid "none"
 msgstr "aucun"
 
-#: src/Main.cs:532
+#: src/Main.cs:544 src/Main.Mods.cs:153
 #, csharp-format
 msgid "Material: {0}"
 msgstr "Matériau : {0}"
 
-#: src/Main.cs:532
+#: src/Main.cs:544 src/Main.Mods.cs:154
 #, csharp-format
 msgid "Snap points: {0}"
 msgstr "Points d'accroche : {0}"
 
-#: src/Main.cs:539
+#: src/Main.cs:551
 msgid "Wood"
 msgstr "Bois"
 
-#: src/Main.cs:539
+#: src/Main.cs:551
 msgid "Core wood"
 msgstr "Bois dur (cœur)"
 
-#: src/Main.cs:539
+#: src/Main.cs:551
 msgid "Timber wood"
 msgstr "Bois de charpente"
 
-#: src/Main.cs:539
+#: src/Main.cs:551
 msgid "Stone"
 msgstr "Pierre"
 
-#: src/Main.cs:540
+#: src/Main.cs:552
 msgid "Black marble"
 msgstr "Marbre noir"
 
-#: src/Main.cs:540
+#: src/Main.cs:552
 msgid "Ashstone"
 msgstr "Pierre de cendre"
 
-#: src/Main.cs:540
+#: src/Main.cs:552
 msgid "Iron"
 msgstr "Fer"
 
-#: src/Main.cs:540
+#: src/Main.cs:552
 msgid "Ancient"
 msgstr "Ancien"
 
-#: src/Main.cs:540
+#: src/Main.cs:552
 msgid "Ice"
 msgstr "Glace"
 
-#: src/Main.cs:547
+#: src/Main.cs:559
 #, csharp-format
 msgid "Pieces placed: {0}"
 msgstr "Pièces posées : {0}"
 
-#: src/Main.cs:549
+#: src/Main.cs:561
 msgid "Materials needed:"
 msgstr "Matériaux nécessaires :"
 
-#: src/Main.cs:553
+#: src/Main.cs:566
 msgid "(nothing yet)"
 msgstr "(rien pour l'instant)"
 
-#: src/Main.cs:558
+#: src/Main.cs:572
 #, csharp-format
 msgid "{0} piece would collapse!"
 msgid_plural "{0} pieces would collapse!"
 msgstr[0] "{0} pièce s'effondrerait !"
 msgstr[1] "{0} pièces s'effondreraient !"
 
-#: src/Main.cs:564
+#: src/Main.cs:578
 msgid "Stations required:"
 msgstr "Ateliers requis :"
 
-#: src/Main.cs:575
+#: src/Main.cs:590
 #, csharp-format
 msgid "FLOOR {0} / {1}"
 msgstr "ÉTAGE {0} / {1}"
 
-#: src/Main.cs:576
+#: src/Main.cs:591
 #, csharp-format
 msgid "{0} piece to place, in order:"
 msgid_plural "{0} pieces to place, in order:"
 msgstr[0] "{0} pièce à poser, dans l'ordre :"
 msgstr[1] "{0} pièces à poser, dans l'ordre :"
 
-#: src/Main.cs:586
+#: src/Main.cs:601
 msgid "Materials for this floor:"
 msgstr "Matériaux de cet étage :"
 
-#: src/Main.cs:590
+#: src/Main.cs:606
 msgid "Whole plan"
 msgstr "Total du plan"
 
-#: src/Main.cs:628
+#: src/Main.cs:644
 #, csharp-format
 msgid "Floor {0} / {1}   —   from {2} to {3} m"
 msgstr "Étage {0} / {1}   —   de {2} à {3} m"
 
-#: src/Main.cs:840
+#: src/Main.cs:857
 #, csharp-format
 msgid "Aiming at: {0}"
 msgstr "Visée : {0}"
 
-#: src/Main.cs:845
+#: src/Main.cs:862
 msgid "Stability: COLLAPSES"
 msgstr "Stabilité : S'EFFONDRE"
 
-#: src/Main.cs:845
+#: src/Main.cs:862
 #, csharp-format
 msgid "Stability: {0:0} / {1:0} (min {2:0})"
 msgstr "Stabilité : {0:0} / {1:0} (min {2:0})"
 
-#: src/Main.cs:845
+#: src/Main.cs:862
 msgid "on the ground"
 msgstr "au sol"
 
-#: src/Main.cs:848
+#: src/Main.cs:865
 msgid "Snap: auto"
 msgstr "Accroche : auto"
 
-#: src/Main.cs:848
+#: src/Main.cs:865
 #, csharp-format
 msgid "Snap: point {0}/{1}"
 msgstr "Accroche : point {0}/{1}"
 
-#: src/Main.cs:849
+#: src/Main.cs:866
 msgid "0.5 m grid"
 msgstr "grille 0,5 m"
 
-#: src/Main.cs:850
+#: src/Main.cs:867
 msgid "menu — Tab to go back"
 msgstr "menu — Tab pour revenir"
 
-#: src/Main.cs:851
+#: src/Main.cs:868
 #, csharp-format
 msgid "Selection: {0} (Ctrl+C copy · Del delete · Esc clear)"
 msgstr "Sélection : {0} (Ctrl+C copier · Suppr effacer · Échap vider)"
 
-#: src/Main.cs:884
-msgid "Here: the piece would fall"
-msgstr "Ici : la pièce tomberait"
+#: src/Main.cs:869 src/Main.Mods.cs:129
+#, csharp-format
+msgid "Reading mod: {0}…"
+msgstr "Lecture du mod : {0}…"
 
-#: src/Main.cs:884
+#: src/Main.cs:902
+msgid "Here: not enough support, can't build"
+msgstr "Ici : pas assez de support, construction impossible"
+
+#: src/Main.cs:902
 #, csharp-format
 msgid "Here: stability {0:0}/{1:0}"
 msgstr "Ici : stabilité {0:0}/{1:0}"
 
-#: src/Main.cs:1134
+#: src/Main.cs:1075
+msgid "Not enough support: this piece would break"
+msgstr "Pas assez de support : cette pièce casserait"
+
+#: src/Main.cs:1107
+#, csharp-format
+msgid "{0} piece collapsed — Ctrl+Z to restore"
+msgid_plural "{0} pieces collapsed — Ctrl+Z to restore"
+msgstr[0] "{0} pièce effondrée — Ctrl+Z pour restaurer"
+msgstr[1] "{0} pièces effondrées — Ctrl+Z pour restaurer"
+
+#: src/Main.cs:1187
 msgid "Nothing selected (Ctrl+click to select)"
 msgstr "Rien de sélectionné (Ctrl+clic pour sélectionner)"
 
-#: src/Main.cs:1138
+#: src/Main.cs:1192
 #, csharp-format
 msgid "{0} piece copied — Ctrl+V to paste"
 msgid_plural "{0} pieces copied — Ctrl+V to paste"
 msgstr[0] "{0} pièce copiée — Ctrl+V pour coller"
 msgstr[1] "{0} pièces copiées — Ctrl+V pour coller"
 
-#: src/Main.cs:1185
+#: src/Main.cs:1239
 #, csharp-format
 msgid "Pasting {0} piece — click: place · wheel/R: rotate · Esc: stop"
 msgid_plural "Pasting {0} pieces — click: place · wheel/R: rotate · Esc: stop"
 msgstr[0] "Collage de {0} pièce — clic : poser · molette/R : tourner · Échap : arrêter"
 msgstr[1] "Collage de {0} pièces — clic : poser · molette/R : tourner · Échap : arrêter"
 
-#: src/Main.cs:1225
+#: src/Main.cs:1257
+#, csharp-format
+msgid "Not enough support: {0} piece would break"
+msgid_plural "Not enough support: {0} pieces would break"
+msgstr[0] "Pas assez de support : {0} pièce casserait"
+msgstr[1] "Pas assez de support : {0} pièces casseraient"
+
+#: src/Main.cs:1294
 #, csharp-format
 msgid "Plan saved: {0}"
 msgstr "Plan enregistré : {0}"
+
+#: src/Main.cs:1318 src/Main.Export.cs:156 src/Main.Mods.cs:169
+#, csharp-format
+msgid "{0} piece from a mod that is not installed"
+msgid_plural "{0} pieces from a mod that is not installed"
+msgstr[0] "{0} pièce d'un mod non installé"
+msgstr[1] "{0} pièces d'un mod non installé"
 
 #: src/Main.Export.cs:22
 msgid "Export ▾"
@@ -379,7 +427,7 @@ msgstr "Plan pour PlanBuild (mod, optionnel)…"
 msgid "Send to PlanBuild"
 msgstr "Envoyer vers PlanBuild"
 
-#: src/Main.Export.cs:49
+#: src/Main.Export.cs:49 src/Main.Mods.cs:34
 msgid "Close"
 msgstr "Fermer"
 
@@ -425,50 +473,43 @@ msgstr "PlanBuild trouvé"
 msgid "Could not read {0}: {1}"
 msgstr "Impossible de lire {0} : {1}"
 
-#: src/Main.Export.cs:141
+#: src/Main.Export.cs:144
 msgid "This file contains no Valheim building pieces."
 msgstr "Ce fichier ne contient aucune pièce de construction de Valheim."
 
-#: src/Main.Export.cs:152
+#: src/Main.Export.cs:155 src/Main.Mods.cs:108
 #, csharp-format
 msgid "{0} piece"
 msgid_plural "{0} pieces"
 msgstr[0] "{0} pièce"
 msgstr[1] "{0} pièces"
 
-#: src/Main.Export.cs:152
+#: src/Main.Export.cs:155
 #, csharp-format
 msgid "Imported \"{0}\""
 msgstr "Importé : \"{0}\""
 
-#: src/Main.Export.cs:153
-#, csharp-format
-msgid "{0} modded piece skipped"
-msgid_plural "{0} modded pieces skipped"
-msgstr[0] "{0} pièce de mod ignorée"
-msgstr[1] "{0} pièces de mod ignorées"
-
-#: src/Main.Export.cs:154
+#: src/Main.Export.cs:157
 #, csharp-format
 msgid "{0} rotation rounded to the game's steps"
 msgid_plural "{0} rotations rounded to the game's steps"
 msgstr[0] "{0} rotation arrondie aux crans du jeu"
 msgstr[1] "{0} rotations arrondies aux crans du jeu"
 
-#: src/Main.Export.cs:177
+#: src/Main.Export.cs:181
 msgid "click to place it"
 msgstr "clique pour le poser"
 
-#: src/Main.Export.cs:191
+#: src/Main.Export.cs:195
 #, csharp-format
 msgid "Could not write {0}: {1}"
 msgstr "Impossible d'écrire {0} : {1}"
 
-#: src/Main.Export.cs:193
+#: src/Main.Export.cs:197
 msgid "Tick at least one destination."
 msgstr "Coche au moins une destination."
 
-#: src/Main.Export.cs:194
+#: src/Main.Export.cs:198
 #, csharp-format
 msgid "Sent! In game: join your world again, take the Blueprint Rune and open its \"{0}\" tab. The plan appears as ghost pieces to build with your materials."
 msgstr "Envoyé ! Dans le jeu : reviens dans ton monde, prends la rune de plan (Blueprint Rune) et ouvre son onglet \"{0}\". Le plan apparaît en pièces fantômes à construire avec tes matériaux."
@@ -521,6 +562,55 @@ msgstr "Déjà posées : {0} / {1}"
 msgid "Still to gather: {0}"
 msgstr "Encore à réunir : {0}"
 
+#: src/Main.Mods.cs:32 src/Main.Mods.cs:34
+msgid "Mods"
+msgstr "Mods"
+
+#: src/Main.Mods.cs:39
+msgid "Building pieces of the mods installed on this computer are found automatically. Untick a mod to hide its pieces."
+msgstr "Les pièces de construction des mods installés sur cet ordinateur sont trouvées automatiquement. Décoche un mod pour masquer ses pièces."
+
+#: src/Main.Mods.cs:49
+msgid "Costs of modded pieces are not known: mods set them in their own code. A plan that uses modded pieces needs these mods in the game, and Valheim turns achievements off while mods are loaded."
+msgstr "Le coût des pièces de mods est inconnu : les mods le définissent dans leur propre code. Un plan qui utilise des pièces de mods demande ces mods dans le jeu, et Valheim désactive les succès tant que des mods sont chargés."
+
+#: src/Main.Mods.cs:72
+msgid "Show the game's pieces, a mod's pieces, or everything"
+msgstr "Afficher les pièces du jeu, celles d'un mod, ou tout"
+
+#: src/Main.Mods.cs:91
+msgid "All pieces"
+msgstr "Toutes les pièces"
+
+#: src/Main.Mods.cs:92
+msgid "Vanilla only"
+msgstr "Vanilla seulement"
+
+#: src/Main.Mods.cs:113
+#, csharp-format
+msgid "Found in: {0}"
+msgstr "Trouvé dans : {0}"
+
+#: src/Main.Mods.cs:114
+#, csharp-format
+msgid "{0} piece could not be read"
+msgid_plural "{0} pieces could not be read"
+msgstr[0] "{0} pièce illisible"
+msgstr[1] "{0} pièces illisibles"
+
+#: src/Main.Mods.cs:121
+#, csharp-format
+msgid "Could not be read: {0}"
+msgstr "Lecture impossible : {0}"
+
+#: src/Main.Mods.cs:148
+msgid "This piece comes from a mod that is not installed here. It is kept in the plan and shown as a grey box."
+msgstr "Cette pièce vient d'un mod qui n'est pas installé ici. Elle reste dans le plan, affichée en boîte grise."
+
+#: src/Main.Mods.cs:152
+msgid "Cost: unknown (modded piece)"
+msgstr "Coût : inconnu (pièce de mod)"
+
 #: src/PieceCatalog.cs:18
 msgid "Deep North"
 msgstr "Nord profond"
@@ -530,72 +620,72 @@ msgstr "Nord profond"
 msgid "Planned with {0} — {1} pieces"
 msgstr "Planifié avec {0} — {1} pièces"
 
-#: src/Setup.cs:69
+#: src/Setup.cs:70
 msgid "Read my game"
 msgstr "Lire mon jeu"
 
-#: src/Setup.cs:71 src/Setup.cs:82
+#: src/Setup.cs:72 src/Setup.cs:83
 msgid "Choose the Valheim folder…"
 msgstr "Choisir le dossier de Valheim…"
 
-#: src/Setup.cs:73
+#: src/Setup.cs:74
 msgid "Keep the old data"
 msgstr "Garder les anciennes données"
 
-#: src/Setup.cs:86
+#: src/Setup.cs:87
 msgid "This is not a Valheim folder (valheim_Data is missing)."
 msgstr "Ce n'est pas un dossier de Valheim (valheim_Data est absent)."
 
-#: src/Setup.cs:98
+#: src/Setup.cs:99
 msgid "Valheim has changed since the planner last read it. Update the building pieces?"
 msgstr "Valheim a changé depuis la dernière lecture. Mettre à jour les pièces de construction ?"
 
-#: src/Setup.cs:99
+#: src/Setup.cs:100
 msgid "Welcome! The planner reads the building pieces (shapes, sizes, costs, names) from your own Valheim installation."
 msgstr "Bienvenue ! Le planificateur lit les pièces de construction (formes, tailles, coûts, noms) dans ta propre installation de Valheim."
 
-#: src/Setup.cs:100
+#: src/Setup.cs:101
 msgid "Nothing from the game is included in the planner: this data is created on your computer and stays there. Your game and saves are only read, never modified."
 msgstr "Rien du jeu n'est inclus dans le planificateur : ces données sont créées sur ton ordinateur et y restent. Ton jeu et tes sauvegardes sont seulement lus, jamais modifiés."
 
-#: src/Setup.cs:101
+#: src/Setup.cs:102
 #, csharp-format
 msgid "Valheim folder: {0}"
 msgstr "Dossier de Valheim : {0}"
 
-#: src/Setup.cs:101
+#: src/Setup.cs:102
 msgid "Valheim was not found automatically. Choose its folder (Steam: steamapps/common/Valheim)."
 msgstr "Valheim n'a pas été trouvé automatiquement. Choisis son dossier (Steam : steamapps/common/Valheim)."
 
-#: src/Setup.cs:128
+#: src/Setup.cs:129
 msgid "(about a minute)"
 msgstr "(environ une minute)"
 
-#: src/Setup.cs:134
+#: src/Setup.cs:135
 #, csharp-format
 msgid "Reading failed: {0}"
 msgstr "La lecture a échoué : {0}"
 
-#: shared/GameData/GameExtractor.cs:118
+#: shared/GameData/GameExtractor.cs:116
 msgid "Opening game files…"
 msgstr "Ouverture des fichiers du jeu…"
 
-#: shared/GameData/GameExtractor.cs:127
+#: shared/GameData/GameExtractor.cs:125
 msgid "Finding the hammer pieces…"
 msgstr "Recherche des pièces du marteau…"
 
-#: shared/GameData/GameExtractor.cs:161
+#: shared/GameData/GameExtractor.cs:149
 msgid "Reading pieces and shapes…"
 msgstr "Lecture des pièces et de leurs formes…"
 
-#: shared/GameData/GameExtractor.cs:171
+#: shared/GameData/GameExtractor.cs:159
 msgid "Reading names in every language…"
 msgstr "Lecture des noms dans toutes les langues…"
 
-#: shared/GameData/GameExtractor.cs:186
+#: shared/GameData/GameExtractor.cs:174
 msgid "Saving…"
 msgstr "Enregistrement…"
 
-#: shared/GameData/GameExtractor.cs:206
+#: shared/GameData/GameExtractor.cs:190
 msgid "Done"
 msgstr "Terminé"

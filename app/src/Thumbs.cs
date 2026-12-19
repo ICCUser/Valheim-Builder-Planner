@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -13,6 +14,14 @@ public partial class Thumbs : Node
 {
     const int Size = 128;
     public static string CacheDir => ProjectSettings.GlobalizePath("user://thumbs");
+
+    /// <summary>Cache file of a piece. Prefab names can come from a mod, so they are made safe for a file name.</summary>
+    public static string FileFor(PieceDef def)
+    {
+        var bad = System.IO.Path.GetInvalidFileNameChars();
+        string name = string.Concat(def.Prefab.Select(c => System.Array.IndexOf(bad, c) >= 0 ? '_' : c)).Replace("..", "_");
+        return System.IO.Path.Combine(CacheDir, name + ".png");
+    }
 
     readonly Dictionary<string, Texture2D> _done = new();
     readonly Queue<(PieceDef Def, Action<Texture2D> Then)> _queue = new();
@@ -53,7 +62,7 @@ public partial class Thumbs : Node
     public Texture2D? Get(PieceDef def, Action<Texture2D> then)
     {
         if (_done.TryGetValue(def.Prefab, out var t)) return t;
-        var file = System.IO.Path.Combine(CacheDir, def.Prefab + ".png");
+        var file = FileFor(def);
         if (System.IO.File.Exists(file))
         {
             var img = Image.LoadFromFile(file);
@@ -84,7 +93,7 @@ public partial class Thumbs : Node
             await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
             await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
             var img = _vp.GetTexture().GetImage();
-            img.SavePng(System.IO.Path.Combine(CacheDir, def.Prefab + ".png"));
+            img.SavePng(FileFor(def));
             var tex = ImageTexture.CreateFromImage(img);
             _done[def.Prefab] = tex;
             _queued.Remove(def.Prefab);

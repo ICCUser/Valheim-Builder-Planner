@@ -96,6 +96,7 @@ public partial class Main : Node3D
     readonly List<PieceDef> _listed = new();
 
     bool _started;
+    ModLibrary? _mods;
     string[] _args = System.Array.Empty<string>();
 
     public override void _Ready()
@@ -138,6 +139,12 @@ public partial class Main : Node3D
         _cat = PieceCatalog.Load(System.IO.File.ReadAllText(System.IO.Path.Combine(Setup.DataDir, "pieces.json")));
         MeshLibrary.Load();
         GD.Print($"Loaded {_cat.Pieces.Count} pieces");
+        // Piece mods installed on this computer (none: plain vanilla). Tests only look at mods when given a folder.
+        if (!_testMode || ModLibrary.TestDirs != null)
+        {
+            _mods = new ModLibrary(Setup.DataDir, GameData.GameExtractor.ReadInfo(Setup.DataDir)?.GamePath);
+            _mods.Start(_cat, OnModsChanged);
+        }
         _started = true;
 
         _fallMat = new StandardMaterial3D
@@ -331,7 +338,7 @@ public partial class Main : Node3D
         bOpen.Pressed += () => { SetFreeCursor(true); _openDlg.PopupCentered(new Vector2I(900, 600)); };
         bSave.Pressed += () => { SetFreeCursor(true); _saveDlg.PopupCentered(new Vector2I(900, 600)); };
 
-        foreach (var b in new[] { bNew, bOpen, bSave, bList }) tb.AddChild(b);
+        foreach (var b in new[] { bNew, bOpen, bSave, bList, BuildModsButton(layer) }) tb.AddChild(b);
 
         tb.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
         _stabBtn = UiTheme.Btn("Stability view (V)", toggle: true);
@@ -364,6 +371,7 @@ public partial class Main : Node3D
         _cats.AddThemeConstantOverride("v_separation", 4);
         vb.AddChild(_cats);
         FillCategories(_catId);
+        vb.AddChild(BuildModFilter());
         _search = new LineEdit { PlaceholderText = "Search for a piece…", ClearButtonEnabled = true };
         _search.TextChanged += _ => RefreshList();
         vb.AddChild(_search);
@@ -458,6 +466,7 @@ public partial class Main : Node3D
 
         _rectView = new ColorRect { Color = new Color(1f, 0.85f, 0.2f, 0.18f), Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
         layer.AddChild(_rectView);
+        RefreshModUi();
     }
 
     /// <summary>Category tabs (game names, already translated) as toggle buttons.</summary>
@@ -485,6 +494,7 @@ public partial class Main : Node3D
     void OnLanguageChanged()
     {
         FillCategories(_catId);
+        RefreshModUi();
         FillExportMenu();
         RefreshGuide();
         RefreshList();
@@ -501,6 +511,7 @@ public partial class Main : Node3D
         _list.Clear();
         foreach (var p in _cat.Pieces)
         {
+            if (!ModVisible(p)) continue;
             if (_catId >= 0 && p.Category != _catId) continue;
             if (q.Length > 0 && !p.Label.Contains(q, StringComparison.OrdinalIgnoreCase) && !p.Prefab.Contains(q, StringComparison.OrdinalIgnoreCase)) continue;
             _listed.Add(p);
@@ -511,8 +522,8 @@ public partial class Main : Node3D
                 if (idx >= 0 && idx < _list.ItemCount) _list.SetItemIcon(idx, tex);
                 if (_current == def) _infoIcon.Texture = tex;
             });
-            int i = _list.AddItem(p.Label, icon);
-            _list.SetItemTooltip(i, $"{p.Label}  {p.SizeText}\n{CostText(p)}");
+            int i = _list.AddItem(ListLabel(p), icon);
+            _list.SetItemTooltip(i, p.Mod != null ? $"{p.Label}  {p.SizeText}\n" + Loc.F("From mod: {0}", p.Mod) : $"{p.Label}  {p.SizeText}\n{CostText(p)}");
         }
         if (_current != null && _listed.IndexOf(_current) is var sel and >= 0) _list.Select(sel);
     }
@@ -530,7 +541,7 @@ public partial class Main : Node3D
         AddChild(_ghost);
         _ghost.Visible = false;
         _manualSnap = -1;
-        _info.Text = $"{def.Label}  {def.SizeText}\n" + Loc.F("Cost: {0}", CostText(def)) + "\n" + Loc.F("Station: {0}", def.Station ?? Loc.T("none")) + "\n" + Loc.F("Material: {0}", MaterialName(def.Material)) + "\n" + Loc.F("Snap points: {0}", def.Snaps.Count);
+        _info.Text = def.Mod != null || def.Missing ? ModInfoText(def) : $"{def.Label}  {def.SizeText}\n" + Loc.F("Cost: {0}", CostText(def)) + "\n" + Loc.F("Station: {0}", def.Station ?? Loc.T("none")) + "\n" + Loc.F("Material: {0}", MaterialName(def.Material)) + "\n" + Loc.F("Snap points: {0}", def.Snaps.Count);
         int idx = _listed.IndexOf(def);
         if (idx >= 0) _list.Select(idx);
     }
@@ -551,7 +562,9 @@ public partial class Main : Node3D
         var totals = _placed.SelectMany(p => p.Def.Costs).GroupBy(c => c.Label).Select(g => (g.Key, g.Sum(c => c.Amount))).OrderByDescending(t => t.Item2);
         bool any = false;
         foreach (var (label, n) in totals) { sb.AppendLine($"  {n,5} × {label}"); any = true; }
-        if (!any) sb.AppendLine("  " + Loc.T("(nothing yet)"));
+        bool unknownCosts = _placed.Any(p => p.Def.CostUnknown || p.Def.Missing);
+        if (!any && !unknownCosts) sb.AppendLine("  " + Loc.T("(nothing yet)"));
+        AppendUnknownCosts(sb, _placed.Select(p => p.Def));
         int falling = _placed.Count(p => p.Node.Falls);
         if (falling > 0)
         {
@@ -566,6 +579,7 @@ public partial class Main : Node3D
             foreach (var s in stations) sb.AppendLine($"  • {s}");
         }
         if (_planMode) { sb.Insert(0, LevelReport()); UpdatePlanLabel(); }
+        sb.Insert(0, ModNotice());
         _tally.Text = sb.ToString().Replace("\r\n", "\n");
     }
 
@@ -587,6 +601,7 @@ public partial class Main : Node3D
         sb.AppendLine(Loc.T("Materials for this floor:"));
         foreach (var g in here.SelectMany(p => p.Def.Costs).GroupBy(c => c.Label).OrderByDescending(g => g.Sum(c => c.Amount)))
             sb.AppendLine($"  {g.Sum(c => c.Amount),5} × {g.Key}");
+        AppendUnknownCosts(sb, here.Select(p => p.Def));
         sb.AppendLine();
         sb.AppendLine("── " + Loc.T("Whole plan") + " ──");
         return sb.ToString();
@@ -770,7 +785,7 @@ public partial class Main : Node3D
 
     void Pipette()
     {
-        if (_hovered == null) return;
+        if (_hovered == null || _hovered.Def.Missing) return;
         SelectPiece(_hovered.Def);
         _rot = _hovered.Rot;
     }
@@ -778,6 +793,7 @@ public partial class Main : Node3D
     public override void _Process(double delta)
     {
         if (!_started) return;
+        _mods?.Pump();
         float pulse = 0.25f + 0.35f * (0.5f + 0.5f * Mathf.Sin((float)Time.GetTicksMsec() / 150f));
         if (!_planMode)
             foreach (var p in _placed)
@@ -850,12 +866,14 @@ public partial class Main : Node3D
         if (_gridSnap) status.Append("[" + Loc.T("0.5 m grid") + "]   ");
         if (_free && !_planMode) status.Append("[" + Loc.T("menu — Tab to go back") + "]");
         if (_selection.Count > 0) status.Append("   " + Loc.F("Selection: {0} (Ctrl+C copy · Del delete · Esc clear)", _selection.Count));
+        if (_mods?.CurrentName is { } readingMod) status.Append("   " + Loc.F("Reading mod: {0}…", readingMod));
         if (Time.GetTicksMsec() < _flashUntil) status.Insert(0, "► " + _flash + "   ");
         _status.Text = status.ToString();
 
         if (_pasting) { UpdatePaste(hit); return; }
 
         if (_ghost == null || _current == null) return;
+        if (_frozenGhost is { } fg) { ShowGhost(fg.Pos, fg.Basis, false); return; }
         if (hit == null) { _ghost.Visible = false; _ghostValid = false; return; }
 
         var basis = new Basis(Vector3.Up, Mathf.DegToRad(_rot * RotStepDeg));
@@ -870,11 +888,20 @@ public partial class Main : Node3D
         {
             pos.X = Mathf.Snapped(pos.X, 0.5f); pos.Z = Mathf.Snapped(pos.Z, 0.5f);
         }
+        ShowGhost(pos, basis, _ghostSnapped);
+    }
+
+    /// <summary>Screenshots only: keeps the ghost at a fixed spot instead of following the mouse.</summary>
+    (Vector3 Pos, Basis Basis)? _frozenGhost;
+
+    void ShowGhost(Vector3 pos, Basis basis, bool snapped)
+    {
+        if (_ghost == null || _current == null) return;
         _ghostPos = pos;
         _ghost.Transform = new Transform3D(basis, pos);
         _ghost.Visible = true;
         _ghostValid = true;
-        var mat = PieceVisuals.GhostMaterial(_ghostSnapped);
+        var mat = PieceVisuals.GhostMaterial(snapped);
         if (_current.Material != null)
         {
             // Preview the support this piece would get here.
@@ -882,7 +909,7 @@ public partial class Main : Node3D
             float s = Stability.Evaluate(gn, _placed.Select(p => p.Node).ToList(), _cat.Materials);
             var m = _cat.Materials[_current.Material];
             mat = s < m.MinSupport ? GhostTint(new Color(1, 0.1f, 0.1f)) : GhostTint(Stability.HighlightColor(Stability.ColorValue(s, m)));
-            _status.Text += "   " + (s < m.MinSupport ? Loc.T("Here: the piece would fall") : Loc.F("Here: stability {0:0}/{1:0}", s, m.MaxSupport));
+            _status.Text += "   " + (s < m.MinSupport ? Loc.T("Here: not enough support, can't build") : Loc.F("Here: stability {0:0}/{1:0}", s, m.MaxSupport));
         }
         foreach (var mi in _ghostMeshes) mi.MaterialOverride = mat;
     }
@@ -949,6 +976,7 @@ public partial class Main : Node3D
                 tint = Stability.HighlightColor(Stability.ColorValue(p.Node.Support, m));
                 amt = 0.6f;
             }
+            if (p.Def.Missing) { foreach (var mi in p.Meshes) mi.MaterialOverride = _selection.Contains(p) ? _selMat : MissingMat; continue; }
             var baseMat = PieceShader.MaterialFor(p.Def);
             foreach (var mi in p.Meshes) { mi.MaterialOverride = mi.HasMeta("own") ? null : baseMat; PieceShader.SetTint(mi, tint, amt, emit); }
         }
@@ -1041,8 +1069,22 @@ public partial class Main : Node3D
         p.Body.QueueFree();
     }
 
+    void Flash(string text, ulong ms = 3500)
+    {
+        _flash = text;
+        _flashUntil = Time.GetTicksMsec() + ms;
+    }
+
     void PlaceCurrent()
     {
+        // The game breaks a piece placed under its minimum support, so it can't be built here either.
+        var basis = new Basis(Vector3.Up, Mathf.DegToRad(_rot * RotStepDeg));
+        var node = StabilityNode.Create(_current!, _ghostPos, basis);
+        if (!Stability.CanStand(node, _placed.Select(x => x.Node).ToList(), _cat.Materials))
+        {
+            Flash(Loc.T("Not enough support: this piece would break"));
+            return;
+        }
         var p = AddPiece(_current!, _ghostPos, _rot);
         PushUndo(new() { (true, p) });
         Restabilize();
@@ -1053,10 +1095,26 @@ public partial class Main : Node3D
         if (_selection.Count > 0) { DeleteSelection(); return; }
         if (_hovered == null) return;
         var p = _hovered;
-        Remove(p);
-        PushUndo(new() { (false, p) });
         _hovered = null;
+        RemoveWithCollapse(new() { p });
+    }
+
+    /// <summary>
+    /// Removes pieces, then breaks whatever only they were holding up, like the game does. One undo restores everything.
+    /// Pieces that were already unstable (from an opened file) are left alone: opening or editing never deletes them silently.
+    /// </summary>
+    void RemoveWithCollapse(List<Placed> pieces)
+    {
+        var alreadyFalling = _placed.Where(x => x.Node.Falls).ToHashSet();
+        foreach (var p in pieces) Remove(p);
+        Stability.Solve(_placed.Select(x => x.Node).ToList(), _cat.Materials);
+        var broken = _placed.Where(x => x.Node.Falls && !alreadyFalling.Contains(x)).ToList();
+        foreach (var p in broken) Remove(p);
+        PushUndo(pieces.Concat(broken).Select(p => (false, p)).ToList());
+        _selection.Clear();
         Restabilize();
+        if (broken.Count > 0)
+            Flash(Loc.N("{0} piece collapsed — Ctrl+Z to restore", "{0} pieces collapsed — Ctrl+Z to restore", broken.Count), 5000);
     }
 
     void PushUndo(List<(bool Added, Placed P)> batch)
@@ -1071,12 +1129,18 @@ public partial class Main : Node3D
         if (_undo.Count == 0) return;
         var batch = _undo[^1];
         _undo.RemoveAt(_undo.Count - 1);
+        var restored = new Dictionary<Placed, Placed>();
         for (int i = batch.Count - 1; i >= 0; i--)
         {
             var (added, p) = batch[i];
             if (added) { if (_placed.Contains(p)) Remove(p); }
-            else AddPiece(p.Def, p.Pos, p.Rot);
+            else restored[p] = AddPiece(p.Def, p.Pos, p.Rot);
         }
+        // Older undo steps must point at the restored pieces, or undoing them would miss these pieces.
+        if (restored.Count > 0)
+            foreach (var older in _undo)
+                for (int i = 0; i < older.Count; i++)
+                    if (restored.TryGetValue(older[i].P, out var now)) older[i] = (older[i].Added, now);
         _selection.Clear();
         Restabilize();
     }
@@ -1092,7 +1156,7 @@ public partial class Main : Node3D
     // ------------------------------------------------------------------ selection & copy/paste
     readonly HashSet<Placed> _selection = new();
     List<(PieceDef Def, Vector3 Off, int Rot)>? _clipboard;
-    bool _pasting, _pasteValid;
+    bool _pasting, _pasteValid, _clipboardFromFile;
     Node3D? _pasteGhost;
     List<MeshInstance3D> _pasteMeshes = new();
     Vector3 _pastePos;
@@ -1123,17 +1187,16 @@ public partial class Main : Node3D
 
     void DeleteSelection()
     {
-        var batch = _selection.Where(_placed.Contains).Select(p => (false, p)).ToList();
-        foreach (var (_, p) in batch) Remove(p);
+        var pieces = _selection.Where(_placed.Contains).ToList();
         _selection.Clear();
-        PushUndo(batch);
-        Restabilize();
+        if (pieces.Count > 0) RemoveWithCollapse(pieces);
     }
 
     void CopySelection()
     {
         if (_selection.Count == 0) { _status.Text = Loc.T("Nothing selected (Ctrl+click to select)"); return; }
         var anchor = _selection.OrderBy(p => p.Level).ThenBy(p => p.Pos.Y).ThenBy(p => p.Pos.X).ThenBy(p => p.Pos.Z).First();
+        _clipboardFromFile = false;
         _clipboard = new() { (anchor.Def, Vector3.Zero, anchor.Rot) };
         foreach (var p in _selection) if (p != anchor) _clipboard.Add((p.Def, p.Pos - anchor.Pos, p.Rot));
         _flash = Loc.N("{0} piece copied — Ctrl+V to paste", "{0} pieces copied — Ctrl+V to paste", _clipboard.Count);
@@ -1190,6 +1253,21 @@ public partial class Main : Node3D
     {
         if (_clipboard == null || !_pasteValid) return;
         var groupBasis = new Basis(Vector3.Up, Mathf.DegToRad(_rot * RotStepDeg));
+        // A copied group must hold up where it lands. A build imported from a file is placed as it is, unstable parts in red.
+        if (!_clipboardFromFile)
+        {
+            var existing = _placed.Select(p => p.Node).ToList();
+            var incoming = _clipboard.Select(c => StabilityNode.Create(c.Def, _pastePos + groupBasis * c.Off,
+                new Basis(Vector3.Up, Mathf.DegToRad(((c.Rot + _rot) % 16) * RotStepDeg)))).ToList();
+            Stability.Solve(existing.Concat(incoming).ToList(), _cat.Materials);
+            int wouldBreak = incoming.Count(n => n.Falls);
+            Stability.Solve(existing, _cat.Materials);
+            if (wouldBreak > 0)
+            {
+                Flash(Loc.N("Not enough support: {0} piece would break", "Not enough support: {0} pieces would break", wouldBreak));
+                return;
+            }
+        }
         var batch = new List<(bool, Placed)>();
         foreach (var (def, off, rot) in _clipboard)
             batch.Add((true, AddPiece(def, _pastePos + groupBasis * off, (rot + _rot) % 16)));
@@ -1241,12 +1319,13 @@ public partial class Main : Node3D
         int missing = 0;
         foreach (var pp in plan.Pieces)
         {
-            if (!_cat.ByPrefab.TryGetValue(pp.Prefab, out var def)) { missing++; continue; }
+            // A piece that is not available here (its mod is not installed) stays in the plan as a grey box.
+            if (!_cat.ByPrefab.TryGetValue(pp.Prefab, out var def)) { missing++; def = _cat.Placeholder(pp.Prefab); }
             AddPiece(def, new Vector3(pp.Pos[0], pp.Pos[1], pp.Pos[2]), pp.Rot);
         }
         _loading = false;
         Restabilize();
-        if (missing > 0) GD.PushWarning($"{missing} pièces inconnues ignorées");
+        if (missing > 0) { _flash = Loc.N("{0} piece from a mod that is not installed", "{0} pieces from a mod that is not installed", missing); _flashUntil = Time.GetTicksMsec() + 8000; }
     }
 
     void ExportList(string path)
@@ -1349,7 +1428,106 @@ public partial class Main : Node3D
 
     void SelfTest()
     {
+        if (_args.Contains("--modwait") && _mods != null)
+        {
+            // A plan opened while its mod is still being read: grey boxes first, the real pieces once the mod is ready.
+            string swapPlan = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "vp_swap.vplan.json");
+            System.IO.File.WriteAllText(swapPlan, "{\"format\":\"valheim-planner/1\",\"pieces\":[{\"prefab\":\"mm_corewood_planks_4x4\",\"pos\":[0,0,0],\"rot\":0},{\"prefab\":\"mm_corewood_planks_4x4\",\"pos\":[4,0,0],\"rot\":0},{\"prefab\":\"wood_floor\",\"pos\":[8,0,0],\"rot\":0}]}");
+            LoadPlan(swapPlan);
+            int missingBefore = _placed.Count(p => p.Def.Missing);
+            var until = System.DateTime.UtcNow.AddSeconds(120);
+            while (_mods.Busy && System.DateTime.UtcNow < until) { System.Threading.Thread.Sleep(50); _mods.Pump(); }
+            GD.Print($"SWAP: before {missingBefore} after {_placed.Count(p => p.Def.Missing)} pieces {_placed.Count} modded {_placed.Count(p => p.Def.Mod != null)} falls {_placed.Count(p => p.Node.Falls)}");
+            ClearAll();
+            GD.Print($"MODS: {_mods.Entries.Count} mods, {_cat.Pieces.Count(p => p.Mod != null)} modded pieces, problems {_mods.Entries.Count(e => e.Problem != null)}");
+            if (_cat.ByPrefab.TryGetValue("mm_corewood_planks_4x4", out var modDef))
+            {
+                BuildDemo();
+                for (int i = 0; i < 3; i++) AddPiece(modDef, new Vector3(20 + i * 4, 0, 0), 0);
+                Restabilize();
+                UpdateTally();
+                GD.Print("MODTALLY:\n" + _tally.Text + "\nMODINFO: " + ModInfoText(modDef).Replace("\n", " | ") + "\nMODEXPORT:\n" + string.Join("\n", BuildSteps.Export(_placed.Select(p => (p.Def, p.Level)), LevelHeight).Split('\n').Where(l => l.Contains("mod", StringComparison.OrdinalIgnoreCase) || l.Contains("cœur 4x4"))) + "\nMODEND");
+                ClearAll();
+            }
+        }
+        // --modtest=<folder with a mod's pieces.json + meshes.bin>: merging mod data into the catalog.
+        if (_args.FirstOrDefault(a => a.StartsWith("--modtest=")) is { } modTest)
+        {
+            string dir = modTest["--modtest=".Length..];
+            string json = System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "pieces.json"));
+            int piecesBefore = _cat.Pieces.Count, shapesBefore = MeshLibrary.Count;
+            int skipped = _cat.AddMod(json, "T");
+            MeshLibrary.AddFile(System.IO.Path.Combine(dir, "meshes.bin"));
+            GD.Print($"MODTEST: added {_cat.Pieces.Count - piecesBefore} skipped {skipped} shapes {MeshLibrary.Count - shapesBefore} mods {string.Join(",", _cat.Mods)}");
+            int again = _cat.AddMod(json, "T2");
+            var sample = _cat.ByPrefab.Values.First(p => p.Mod != null);
+            var ph = _cat.Placeholder("zz_unknown");
+            GD.Print($"MODTEST2: skipped {again} pieces {_cat.Pieces.Count - piecesBefore} mods {string.Join(",", _cat.Mods)} sample mod={sample.Mod} costUnknown={sample.CostUnknown} costs={sample.Costs.Count} placeholder missing={ph.Missing} same={ReferenceEquals(ph, _cat.Placeholder("zz_unknown"))} inCatalog={_cat.ByPrefab.ContainsKey("zz_unknown")}");
+        }
+        // A mod with a material this version doesn't know, or an odd prefab name, must not break anything.
+        {
+            string odd = "{\"pieces\":[{\"prefab\":\"zz/odd:piece..\",\"enabled\":true,\"category\":0,\"costUnknown\":true,\"resources\":[],\"snapPoints\":[],\"colliders\":[],\"stability\":{\"material\":\"FutureMaterial\",\"supports\":true,\"comOffset\":[0,0,0],\"forceCorrectCom\":false}}]}";
+            _cat.AddMod(odd, "OddMod");
+            var oddDef = _cat.ByPrefab["zz/odd:piece.."];
+            var oddPlaced = AddPiece(oddDef, new Vector3(40, 0, 0), 0);
+            Restabilize();
+            string thumb = System.IO.Path.GetFileName(Thumbs.FileFor(oddDef));
+            GD.Print($"ODDMOD: material {oddDef.Material ?? "none"} falls {oddPlaced.Node.Falls} thumbSafe {thumb.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) < 0 && System.IO.Path.GetDirectoryName(Thumbs.FileFor(oddDef)) == Thumbs.CacheDir.TrimEnd('/', '\\').Replace('/', System.IO.Path.DirectorySeparatorChar)}");
+            ClearAll();
+            _cat.Pieces.Remove(oddDef); _cat.ByPrefab.Remove(oddDef.Prefab); _cat.Mods.Remove("OddMod");
+        }
         GD.Print(StabilityCases());
+        // Building past the limit is refused; removing a support breaks what it held; undo brings it all back.
+        {
+            var savedCurrent = _current;
+            int savedRot = _rot;
+            _rot = 0;
+            void Try(string prefab, Vector3 pos) { _current = _cat.ByPrefab[prefab]; _ghostPos = pos; PlaceCurrent(); }
+            Try("wood_beam", new Vector3(0, 10, 0));
+            int floating = _placed.Count;
+            Try("wood_pole2", new Vector3(0, 1, 0));
+            var pole = _placed[0];
+            for (int i = 0; i < 30; i++) Try("wood_beam", new Vector3(1 + 2 * i, 2, 0));
+            int built = _placed.Count, red = _placed.Count(p => p.Node.Falls);
+            _hovered = pole; RemoveHovered();
+            int afterCollapse = _placed.Count;
+            string collapseMsg = _flash;
+            Undo();
+            int afterUndo = _placed.Count, redAfterUndo = _placed.Count(p => p.Node.Falls);
+            _selection.Clear(); _selection.Add(_placed.First(p => p.Def.Prefab == "wood_pole2")); CopySelection();
+            _pastePos = new Vector3(50, 20, 0); _pasteValid = true; PlacePaste();
+            int afterBadPaste = _placed.Count;
+            ClearSelection(); ClearAll();
+            // A file with an unstable piece keeps it (red); deleting something else doesn't remove it.
+            AddPiece(_cat.ByPrefab["wood_beam"], new Vector3(0, 10, 0), 0);
+            var keep = AddPiece(_cat.ByPrefab["wood_floor"], Vector3.Zero, 0);
+            Restabilize();
+            _hovered = keep; RemoveHovered();
+            int fileKept = _placed.Count(p => p.Node.Falls);
+            ClearAll();
+            // Something resting on a grey box (mod not installed) is never refused.
+            AddPiece(_cat.Placeholder("zz_unknown"), new Vector3(0, 5, 0), 0);
+            Restabilize();
+            var boxTop = _placed[0].Def.Boxes.Max(b => b.Center.Y + b.Size.Y / 2);
+            Try("wood_floor", new Vector3(0, 5 + boxTop, 0));
+            int onGrey = _placed.Count - 1, onGreyRed = _placed.Count(p => p.Node.Falls);
+            ClearAll();
+            _current = savedCurrent; _rot = savedRot; _flash = ""; _flashUntil = 0;
+            GD.Print($"LIMIT: floating {floating} built {built} red {red} afterCollapse {afterCollapse} afterUndo {afterUndo} redAfterUndo {redAfterUndo} afterBadPaste {afterBadPaste} fileKept {fileKept} onGrey {onGrey} onGreyRed {onGreyRed} msg \"{collapseMsg}\"");
+        }
+        // A plan holding a piece that is not available here (mod not installed) keeps it through load and save.
+        {
+            BuildDemo();
+            string f1 = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "vp_missing1.vplan.json"), f2 = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "vp_missing2.vplan.json");
+            SavePlan(f1, silent: true);
+            string withUnknown = new System.Text.RegularExpressions.Regex("\"pieces\":\\s*\\[").Replace(System.IO.File.ReadAllText(f1), m => m.Value + "{\"prefab\":\"zz_unknown_mod_piece\",\"pos\":[30,0,0],\"rot\":3},", 1);
+            System.IO.File.WriteAllText(f1, withUnknown);
+            ClearAll();
+            LoadPlan(f1);
+            SavePlan(f2, silent: true);
+            GD.Print($"MISSING: loaded {_placed.Count} placeholders {_placed.Count(p => p.Def.Missing)} saved-has-prefab {System.IO.File.ReadAllText(f2).Contains("zz_unknown_mod_piece")} falls {_placed.Count(p => p.Node.Falls)} injected {withUnknown.Contains("zz_unknown_mod_piece")}");
+            ClearAll();
+        }
         BuildDemo();
         Restabilize();
         int before = _placed.Count;
@@ -1461,6 +1639,33 @@ public partial class Main : Node3D
             GetTree().Quit();
             return;
         }
+        // --limit / --limit-collapse: the stability limit, for the test report
+        bool limit = OS.GetCmdlineUserArgs().Contains("--limit"), collapse = OS.GetCmdlineUserArgs().Contains("--limit-collapse");
+        if (limit || collapse)
+        {
+            var pole = _cat.ByPrefab["wood_pole2"]; var beam = _cat.ByPrefab["wood_beam"];
+            for (int i = 0; i < 8; i++) AddPiece(pole, new Vector3(0, 1 + 2 * i, 0), 0);      // 8 poles = 16 m, the most wood can do
+            var cantPole = AddPiece(pole, new Vector3(5, 1, 0), 0);
+            for (int i = 0; i < 4; i++) AddPiece(beam, new Vector3(6 + 2 * i, 2, 0), 0);        // 4 beams = 8 m out
+            Restabilize();
+            _stabBtn.ButtonPressed = true;
+            if (limit)
+            {
+                SelectPiece(beam);
+                _frozenGhost = (new Vector3(14, 2, 0), Basis.Identity);                       // the 5th beam: refused
+            }
+            else
+            {
+                SelectPiece(null);
+                _hovered = cantPole; RemoveHovered();
+            }
+            _cam.Position = new Vector3(7, 9, 27); _yaw = 0; _pitch = Mathf.DegToRad(-4); ApplyCamRotation();
+            for (int i = 0; i < 20 || (_thumbs.Busy && i < 3000); i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            GetViewport().GetTexture().GetImage().SavePng(path);
+            GD.Print($"Screenshot saved: {path}");
+            GetTree().Quit();
+            return;
+        }
         BuildDemo();
         if (OS.GetCmdlineUserArgs().Contains("--stab"))
         {
@@ -1491,6 +1696,29 @@ public partial class Main : Node3D
             SelectPiece(null);
             SetPlanMode(true);
             ChangeLevel(int.Parse(planArg["--plan=".Length..]));
+        }
+        // --modshot=panel|list|build: mod screens (needs VBP_MOD_DIRS, see Mods.cs)
+        var modShot = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--modshot="))?["--modshot=".Length..];
+        if (modShot != null && _mods != null)
+        {
+            for (int i = 0; i < 9000 && _mods.Busy; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            var modPieces = _cat.Pieces.Where(p => p.Mod != null).ToList();
+            float x = 6;
+            foreach (var d in modPieces.Where(p => p.Snaps.Count >= 4).Take(3).Concat(modPieces.Where(p => p.Category == 4).Take(3)))
+            {
+                AddPiece(d, new Vector3(x, 0.05f, 2), 8);
+                x += Mathf.Clamp(d.Radius * 1.3f, 2.5f, 6f);
+            }
+            Restabilize();
+            if (modShot == "panel") { SelectPiece(null); OpenMods(); }
+            else if (modShot == "list" && modPieces.Count > 0)
+            {
+                _modFilterName = modPieces[0].Mod; RefreshModUi(); RefreshList();
+                SelectPiece(modPieces.First(p => p.Snaps.Count >= 4));
+            }
+            else SelectPiece(null);
+            if (modShot != "panel") { _cam.Position = new Vector3(4, 6.5f, 14); _yaw = Mathf.DegToRad(-12); _pitch = Mathf.DegToRad(-22); ApplyCamRotation(); }
+            UpdateTally();
         }
         for (int i = 0; i < 20 || (_thumbs.Busy && i < 3000); i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         var img = GetViewport().GetTexture().GetImage();
